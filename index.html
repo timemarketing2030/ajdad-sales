@@ -39,6 +39,10 @@ nav button[aria-current=true]{color:var(--oud);font-weight:700;box-shadow:inset 
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);margin-top:10px}
 .f input,.f select,.f textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px;font-size:16px;width:100%;color:var(--ink)}
 .done{opacity:.6}
+.cart-items{display:grid;gap:6px;margin-top:10px}
+.cart-items div{display:flex;align-items:center;gap:10px;font-size:14px}
+.cart-items img,.cart-items .noimg{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--chip);flex:none}
+
 .cc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 0 #0000000a,0 6px 18px -12px #3b241640}
 .cc.isvip{border-inline-start:4px solid var(--gold)}
 .cc-top{display:flex;gap:12px;align-items:center}
@@ -128,12 +132,12 @@ const repName=em=>(team.reps||{})[em]||(team.adminNames||{})[em]||em;
 
 /* ---------- nav ---------- */
 function buildNav(){
-  let t=[['today','مهام اليوم'],['search','بحث'],['report','تقريري']];if(role==='admin')t.unshift(['admin','الإدارة'],['watch','المتابعة']);if(role==='viewer')t=[['watch','المتابعة'],['tl','سجل التواصل']];
+  let t=[['today','مهام اليوم'],['carts','السلات'],['search','بحث'],['report','تقريري']];if(role==='admin')t=[['admin','الإدارة'],['watch','المتابعة'],['carts','السلات'],['search','بحث']];if(role==='viewer')t=[['watch','المتابعة'],['carts','السلات'],['tl','سجل التواصل']];
   $('nav').innerHTML=t.map(([k,v])=>`<button type="button" data-t="${k}">${v}</button>`).join('');$('nav').classList.remove('hide');
   $('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 }
 function go(t){viewAs=null;tab=t;[...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
-  ({today:viewToday,search:viewSearch,report:viewReport,admin:viewAdmin,watch:viewWatch,tl:()=>viewReport(true)})[t]();scrollTo(0,0)}
+  ({today:viewToday,search:viewSearch,report:viewReport,admin:viewAdmin,watch:viewWatch,carts:viewCarts,tl:()=>viewReport(true)})[t]();scrollTo(0,0)}
 
 /* ---------- today ---------- */
 let viewAs=null;
@@ -186,11 +190,12 @@ const waUrl=(c,i)=>`https://wa.me/${c.id}?text=${encodeURIComponent(msgFor(c,i))
 
 /* ---------- log contact ---------- */
 function compress(file){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const m=900,r=Math.min(1,m/Math.max(img.width,img.height));const cv=document.createElement('canvas');cv.width=Math.round(img.width*r);cv.height=Math.round(img.height*r);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);let q=.6,u=cv.toDataURL('image/jpeg',q);while(u.length>350000&&q>.25){q-=.1;u=cv.toDataURL('image/jpeg',q)}URL.revokeObjectURL(img.src);res(u)};img.onerror=rej;img.src=URL.createObjectURL(file)})}
-function logDialog(c){
-  const tpls=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL);
+function logDialog(c,cart){
+  const tpls=cart?CART_TPL:(team.tpl&&team.tpl.length?team.tpl:DEF_TPL);
+  const wa=i=>cart?cartWa(cart,i):waUrl(c,i);
   $('dlgBody').innerHTML=`<div class="row"><div><div class="nm">${esc(c.n)}</div><div class="sub" dir="ltr" style="text-align:end">+${esc(c.id)}${c.e?' · '+esc(c.e):''}</div></div><button class="btn sp" value="x" type="submit">إغلاق</button></div>
   <label class="f">رسالة الواتساب<select id="lTpl">${tpls.map((t,i)=>`<option value="${i}">${esc(t.n)}</option>`).join('')}</select></label>
-  <div class="row" style="margin-top:8px"><a class="btn wa" id="lWa" href="${waUrl(c,0)}" target="_blank" rel="noopener">فتح واتساب</a></div>
+  <div class="row" style="margin-top:8px"><a class="btn wa" id="lWa" href="${wa(0)}" target="_blank" rel="noopener">فتح واتساب</a></div>
   <label class="f">النتيجة<select id="lSt">${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
   <label class="f" id="lOrdW">رقم الطلب في سلة (إجباري لو اشترى)<input id="lOrd" inputmode="numeric" placeholder="مثال: 302799589"></label>
   <label class="f">موعد المتابعة الجاي<input id="lNext" type="date"></label>
@@ -202,7 +207,7 @@ function logDialog(c){
   let shot=null;
   const upd=()=>{const st=$('lSt').value;$('lOrdW').classList.toggle('hide',st!=='sold');$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):''};
   $('lSt').onchange=upd;upd();
-  $('lTpl').onchange=()=>$('lWa').href=waUrl(c,+$('lTpl').value);
+  $('lTpl').onchange=()=>$('lWa').href=wa(+$('lTpl').value);
   $('lShot').onchange=async()=>{const f=$('lShot').files[0];if(!f)return;$('lMsg').textContent='بنجهز الصورة…';try{shot=await compress(f);$('lPrev').src=shot;$('lPrev').classList.remove('hide');$('lMsg').textContent=''}catch(e){shot=null;$('lMsg').textContent='الصورة مش مقروءة، جرّب صورة تانية.'}};
   $('lSave').onclick=async()=>{
     const st=$('lSt').value,ord=$('lOrd').value.replace(/\D/g,''),note=$('lNote').value.trim().slice(0,500),next=$('lNext').value;
@@ -213,11 +218,13 @@ function logDialog(c){
     try{
       const b=writeBatch(db);
       const cref=doc(collection(db,'contacts'));
-      b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st,order:ord,verified:false,next:next||'',note,hasProof:true});
+      b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st,order:ord,verified:false,next:next||'',note,hasProof:true,...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
-      b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
-      if(plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
+      if(cart)b.update(doc(db,'carts',cart.id),{st,lc:ymd(),ln:note.slice(0,120),...(st==='sold'?{repOrder:ord}:{})});
+      else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
+      if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
       await b.commit();
+      if(cart){Object.assign(cart,{st,ln:note});$('dlg').close();toast('اتسجل ✓');drawCarts();return}
       Object.assign(c,{st,next,ln:note});$('dlg').close();toast('اتسجل ✓');if(tab==='today')drawToday();
     }catch(e){$('lSave').disabled=false;$('lMsg').textContent='ما اتحفظش: '+(e.code||e.message)}
   };
@@ -337,6 +344,65 @@ async function custHistory(p,name){
     $('hB').querySelectorAll('[data-pf2]').forEach(b=>b.onclick=async()=>{const box=$('hB').querySelector(`[data-img="${b.dataset.pf2}"]`);try{const d=await getDoc(doc(db,'proofs',b.dataset.pf2));const pf=d.exists()?String(d.data().proof||''):'';box.innerHTML=pf.startsWith('data:image/jpeg;base64,')?`<img class="shot" src="${pf}" alt="إثبات التواصل">`:'مفيش صورة.'}catch(e){box.textContent='ما قدرنا نجيب الصورة.'}});
   }catch(e){$('hB').textContent='ما قدرنا نجيب السجل ('+(e.code||e.message)+')'}
 }
+
+/* ---------- abandoned carts ---------- */
+const CART_TPL=[{n:'تذكير بالسلة',t:'هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد. لاحظنا إن سلتك فيها {المنتجات} وما كمّلت الطلب. تحتاج مساعدة في الدفع أو الشحن؟ أنا بخدمتك.'},{n:'مساعدة في الطلب',t:'هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. طلبك ({المنتجات}) لسه محفوظ في السلة بقيمة {المبلغ} ر.س. إذا عندك أي استفسار عن المنتجات أو طريقة الدفع (تمارا، تابي، مدى) بلغني وأكمّل معك.'}];
+const CST={open:'مفتوحة',won:'اشترى ✓',lost:'ما اشترى'};
+let carts=[],cartFilter='open';
+function cartWa(k,i){const t=CART_TPL[i||0];const pr=(k.items||[]).slice(0,3).map(x=>x.n).join('، ');return `https://wa.me/${k.p}?text=${encodeURIComponent(t.t.replaceAll('{الاسم}',(k.n||'').split(' ')[0]).replaceAll('{المنتجات}',pr||'منتجاتنا').replaceAll('{المبلغ}',fmt(k.total)).replaceAll('{الموظف}',myName()))}`}
+function cartAge(iso){const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/6e4));return m<60?`من ${m} دقيقة`:m<1440?`من ${Math.round(m/60)} ساعة`:`من ${Math.round(m/1440)} يوم`}
+async function viewCarts(){
+  $('app').innerHTML='<div class="center">بنجيب السلات…</div>';
+  const em=me.email.toLowerCase(),since=new Date(Date.now()-14*864e5).toISOString();
+  try{const q=role==='rep'?query(collection(db,'carts'),where('rep','==',em)):query(collection(db,'carts'),where('created','>=',since));
+    const s=await getDocs(q);carts=s.docs.map(d=>({id:d.id,...d.data()})).filter(k=>k.created>=since).sort((a,b)=>b.created.localeCompare(a.created));drawCarts()}
+  catch(e){$('app').innerHTML=`<div class="card">ما قدرنا نجيب السلات (${esc(e.code||e.message)}).</div>`}
+}
+function drawCarts(){
+  const today=ymd(),td=carts.filter(k=>k.created.slice(0,10)===today);
+  const won=carts.filter(k=>k.outcome==='won'),open=carts.filter(k=>k.outcome==='open'),lost=carts.filter(k=>k.outcome==='lost');
+  const sum=a=>a.reduce((x,k)=>x+(+k.total||0),0);
+  const reps=Object.entries(team.reps||{});
+  const byRep=role!=='rep'&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>سلات</th><th>اتواصل</th><th>اشترى</th><th>قيمة المسترجع</th></tr>${reps.map(([e,n])=>{const m=carts.filter(k=>k.rep===e),w=m.filter(k=>k.outcome==='won');return `<tr><td>${esc(n)}</td><td>${m.length}</td><td>${m.filter(k=>k.st&&k.st!=='new').length}</td><td>${w.length}</td><td>${fmt(sum(w))} ر.س</td></tr>`}).join('')}</table>`:'';
+  const list=carts.filter(k=>cartFilter==='all'||k.outcome===cartFilter||(cartFilter==='todo'&&k.outcome==='open'&&(!k.st||k.st==='new')));
+  $('app').innerHTML=`<div class="card"><div class="row"><div><div class="sub">السلات المتروكة · آخر 14 يوم${role==='rep'?' — سلاتك':''}</div><div class="big">${fmt(sum(open))} ر.س</div><div class="sub">قيمة السلات المفتوحة دلوقتي (${open.length} سلة)</div></div><div class="sp" style="text-align:end"><div class="tag ok">اشترى ${won.length} · ${fmt(sum(won))} ر.س</div><div class="sub" style="margin-top:4px">النهارده: ${td.length} سلة جديدة</div></div></div>
+   <div class="prog"><i style="width:${carts.length?Math.round(100*won.length/carts.length):0}%"></i></div><div class="sub">نسبة الاسترجاع ${carts.length?Math.round(100*won.length/carts.length):0}%</div>${byRep}</div>
+   <div class="row noprint" style="margin-bottom:10px">${[['todo','محتاجة تواصل'],['open','مفتوحة'],['won','اشترى ✓'],['lost','ما اشترى'],['all','الكل']].map(([k,v])=>`<button type="button" class="btn${cartFilter===k?' p':''}" data-cf="${k}">${v} <span class="sub" style="color:inherit;opacity:.75">${k==='all'?carts.length:k==='todo'?open.filter(x=>!x.st||x.st==='new').length:carts.filter(x=>x.outcome===k).length}</span></button>`).join('')}</div>`+
+   (list.map(cartCard).join('')||'<div class="card center">مفيش سلات هنا. السلات الجديدة بتنزل لوحدها كذا مرة في اليوم.</div>');
+  $('app').querySelectorAll('[data-cf]').forEach(b=>b.onclick=()=>{cartFilter=b.dataset.cf;drawCarts()});
+  $('app').querySelectorAll('[data-clog]').forEach(b=>b.onclick=()=>{const k=carts.find(x=>x.id===b.dataset.clog);logDialog({id:k.p,n:k.n,c:k.c},k)});
+  $('app').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm));
+}
+function cartCard(k){
+  const ini=(k.n||'؟').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('');
+  const oc=k.outcome==='won'?'<span class="tag ok">اشترى ✓</span>':k.outcome==='lost'?'<span class="tag">ما اشترى</span>':'<span class="tag due">مفتوحة</span>';
+  return `<article class="cc${k.outcome==='won'?' isvip':''}" ${k.outcome!=='open'?'style="opacity:.8"':''}>
+  <div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(k.n||'عميل')}</div><div class="sub">${esc(k.c||'')} · ${esc(cartAge(k.created))}${role!=='rep'?' · '+esc(repName(k.rep||'')):''}</div></div><div class="cc-tags">${oc}${k.st&&k.st!=='new'?`<span class="tag">${esc(ST[k.st]||k.st)}</span>`:''}</div></div>
+  <div class="cc-stats"><div><b>${fmt(k.total)}</b><span>ر.س في السلة</span></div><div><b>${(k.items||[]).reduce((a,x)=>a+(+x.q||1),0)}</b><span>قطعة</span></div><div><b>${k.outcome==='won'?esc(k.wonOrder||'✓'):k.p?'عنده جوال':'—'}</b><span>${k.outcome==='won'?'رقم الطلب':'التواصل'}</span></div></div>
+  <div class="cart-items">${(k.items||[]).slice(0,6).map(x=>`<div>${/^https:\/\/cdn\.(salla\.sa|files\.salla\.network)\//.test(x.img||'')?`<img src="${esc(x.img)}" alt="" loading="lazy">`:'<span class="noimg"></span>'}<span>${esc(x.n)}${x.q>1?` ×${x.q}`:''}</span></div>`).join('')}${(k.items||[]).length>6?`<div class="sub">+${k.items.length-6} منتجات تانية</div>`:''}</div>
+  ${k.ln?`<div class="cc-last">${esc(k.ln)}</div>`:''}
+  <div class="cc-act noprint">${k.p?`<a class="btn wa" href="${cartWa(k,0)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(k.p)}">${PH_SVG} اتصال</a>`:''}${role==='rep'&&k.outcome==='open'&&k.p?`<button class="btn g" type="button" data-clog="${esc(k.id)}">سجّل التواصل</button>`:''}${role!=='rep'&&k.p?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">سجل العميل</button>`:''}</div></article>`;
+}
+/* sync hooks used by the scheduled task (admin session only) */
+window.__openCarts=async()=>{if(role!=='admin')throw new Error('admin only');const s=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));return s.docs.map(d=>({id:d.id,cid:d.data().cid,created:d.data().created}))};
+window.__syncCarts=async(data)=>{
+  if(role!=='admin')throw new Error('admin only');
+  const reps=Object.keys(team.reps||{});if(!reps.length)throw new Error('no reps');
+  const openS=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));const load={};reps.forEach(r=>load[r]=0);openS.docs.forEach(d=>{const r=d.data().rep;if(r in load)load[r]++});
+  let b=writeBatch(db),n=0,added=0,won=0,lost=0;const flush=async()=>{if(n){await b.commit();b=writeBatch(db);n=0}};
+  for(const k of (data.carts||[])){
+    const ref=doc(db,'carts',String(k.id));const ex=await getDoc(ref);
+    const base={cid:k.cid||null,n:k.n||'',p:k.p||'',c:k.c||'',total:+k.total||0,items:(k.items||[]).slice(0,20),created:k.created,syncedAt:new Date().toISOString()};
+    if(ex.exists()){b.set(ref,base,{merge:true})}
+    else{let rep=null;if(k.p){try{const cs=await getDoc(doc(db,'customers',k.p));if(cs.exists()&&reps.includes(cs.data().rep))rep=cs.data().rep}catch(e){}}
+      if(!rep)rep=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rep]++;
+      b.set(ref,{...base,rep,st:'new',outcome:'open',lc:'',ln:''});added++}
+    if(++n>=400)await flush()}
+  for(const [id,ord] of Object.entries(data.won||{})){b.set(doc(db,'carts',id),{outcome:'won',wonOrder:String(ord),wonAt:new Date().toISOString()},{merge:true});won++;if(++n>=400)await flush()}
+  const cutoff=new Date(Date.now()-7*864e5).toISOString();
+  openS.docs.forEach(d=>{if(d.data().created<cutoff&&!(d.id in (data.won||{}))){b.set(d.ref,{outcome:'lost'},{merge:true});lost++;n++}});
+  await flush();return {added,won,lost};
+};
 async function importCustomers(){
   const f=$('aFile').files[0];if(!f)return toast('اختار الملف');
   const reps=Object.keys(team.reps||{});if(!reps.length)return toast('ضيف فريق المبيعات الأول');
