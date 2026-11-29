@@ -63,7 +63,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,doc,getDoc,setDoc,updateDoc,addDoc,collection,query,where,orderBy,limit,getDocs,writeBatch,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,doc,getDoc,setDoc,updateDoc,addDoc,collection,query,where,orderBy,limit,getDocs,getCountFromServer,writeBatch,serverTimestamp,Timestamp} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
 
 const firebaseConfig = {apiKey:"AIzaSyDpEz0dfxRKBYGbPKUKIQUPDqaJZzg2P50",authDomain:"ajdad-sales.firebaseapp.com",projectId:"ajdad-sales",storageBucket:"ajdad-sales.firebasestorage.app",messagingSenderId:"176114274142",appId:"1:176114274142:web:bdc38922cb08f0a01ec9cf"};
 const fb=initializeApp(firebaseConfig);
@@ -113,12 +113,13 @@ function buildNav(){
   $('nav').innerHTML=t.map(([k,v])=>`<button type="button" data-t="${k}">${v}</button>`).join('');$('nav').classList.remove('hide');
   $('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 }
-function go(t){tab=t;[...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
+function go(t){viewAs=null;tab=t;[...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
   ({today:viewToday,search:viewSearch,report:viewReport,admin:viewAdmin})[t]();scrollTo(0,0)}
 
 /* ---------- today ---------- */
+let viewAs=null;
 async function loadPlan(){
-  const em=me.email.toLowerCase(),today=ymd();
+  const em=viewAs||me.email.toLowerCase(),today=ymd();
   const q=await getDocs(query(collection(db,'plans'),where('rep','==',em),where('date','==',today)));
   if(!q.empty){plan={id:q.docs[0].id,...q.docs[0].data()};return}
   const quota=+team.quota||30;
@@ -139,15 +140,16 @@ async function viewToday(){
 function drawToday(){
   const done=new Set(plan.done||[]),n=planCust.length,d=planCust.filter(c=>done.has(c.id)).length;
   const list=[...planCust].sort((a,b)=>done.has(a.id)-done.has(b.id));
-  $('app').innerHTML=`<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${d} / ${n}</div></div><div class="sp sub">${plan.due.length} متابعة · ${n-plan.due.length} جديد</div></div><div class="prog"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>${d===n&&n?'<div class="tag ok">خلّصت مهام النهارده 👏</div>':''}</div>`+
+  $('app').innerHTML=(viewAs?`<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b><button class="btn sp" id="backAdm" type="button">رجوع للإدارة</button><button class="btn" id="repRep" type="button">تقريره</button></div></div>`:'')+`<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${d} / ${n}</div></div><div class="sp sub">${plan.due.length} متابعة · ${n-plan.due.length} جديد</div></div><div class="prog"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>${d===n&&n?'<div class="tag ok">خلّصت مهام النهارده 👏</div>':''}</div>`+
   (list.map(c=>custCard(c,done.has(c.id),plan.due.includes(c.id))).join('')||'<div class="card center">مفيش عملاء متوزعين عليك لسه. كلّم الإدارة.</div>');
   bindCards();
+  if(viewAs){$('backAdm').onclick=()=>{viewAs=null;go('admin')};$('repRep').onclick=()=>{const r=viewAs;viewAs=null;tab='admin-report';viewReport(true,r)}}
 }
 function custCard(c,isDone,isDue){
   return `<div class="card ${isDone?'done':''}" data-id="${esc(c.id)}"><div class="row"><div><div class="nm">${esc(c.n)}</div><div class="sub">${esc(c.c||'—')} · ${c.o} طلب · ${fmt(c.s)} ر.س · آخر شراء ${esc(c.ls||'—')}</div></div><div class="sp">${c.vip?'<span class="tag vip">من الكبار</span> ':''}${isDue?'<span class="tag due">متابعة</span> ':''}${isDone?'<span class="tag ok">تم</span>':''}</div></div>
   <div class="sub" style="margin-top:6px">${esc(c.seg||'')}${c.pr?' · بيشتري: '+esc(c.pr):''}</div>
   ${c.st&&c.st!=='new'?`<div class="sub">آخر حالة: <b>${esc(ST[c.st]||c.st)}</b>${c.ln?' — '+esc(c.ln):''}</div>`:''}
-  <div class="row noprint" style="margin-top:10px"><a class="btn wa" data-act="wa" href="${waUrl(c,0)}" target="_blank" rel="noopener">واتساب</a><a class="btn" href="tel:+${esc(c.id)}">اتصال</a><button class="btn g" type="button" data-act="log">سجّل التواصل</button></div></div>`;
+  <div class="row noprint" style="margin-top:10px"><a class="btn wa" data-act="wa" href="${waUrl(c,0)}" target="_blank" rel="noopener">واتساب</a><a class="btn" href="tel:+${esc(c.id)}">اتصال</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}</div></div>`;
 }
 function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]))}
 function msgFor(c,i){const t=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL)[i||0];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName())}
@@ -218,13 +220,14 @@ function csv(rows){const h=['التاريخ','الموظف','العميل','ال
   const L=rows.map(r=>[r.at.toDate().toLocaleString('en-GB'),r.repName,r.n,'+'+r.p,r.c,ST[r.st]||r.st,r.order||'',r.st==='sold'?(r.verified?'نعم':'لسه'):'',r.next||'',(r.note||'').replace(/\n/g,' ')]);
   return '﻿'+[h,...L].map(a=>a.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\r\n')}
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-async function viewReport(admin){
+async function viewReport(admin,pre){
   const reps=Object.entries(team.reps||{});
   $('app').innerHTML=`<div class="card noprint"><div class="nm">${admin?'تقرير الفريق':'تقريري'}</div><div class="row"><label class="f" style="flex:1">من<input id="rF" type="date" value="${ymd()}"></label><label class="f" style="flex:1">إلى<input id="rT" type="date" value="${ymd()}"></label>${admin?`<label class="f" style="flex:1">الموظف<select id="rR"><option value="all">الكل</option>${reps.map(([e,n])=>`<option value="${esc(e)}">${esc(n)}</option>`).join('')}</select></label>`:''}</div>
   <div class="row" style="margin-top:8px"><button class="btn" data-r="0" type="button">النهارده</button><button class="btn" data-r="7" type="button">آخر 7 أيام</button><button class="btn" data-r="30" type="button">آخر 30 يوم</button><button class="btn p sp" id="rGo" type="button">اعرض</button></div></div><div id="rOut"></div>`;
   const run=async()=>{$('rOut').innerHTML='<div class="center">جاري التحميل…</div>';
     try{const rows=await fetchContacts($('rF').value,$('rT').value,admin?$('rR').value:'me');drawReport(rows,admin)}catch(e){$('rOut').innerHTML=`<div class="card">ما قدرنا نجيب التقرير (${esc(e.code||e.message)}).</div>`}};
   $('app').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{$('rF').value=addDays(-+b.dataset.r);$('rT').value=ymd();run()});
+  if(admin&&pre)$('rR').value=pre;
   $('rGo').onclick=run;run();
 }
 function drawReport(rows,admin){
@@ -270,7 +273,11 @@ async function viewAdmin(){
     const cs=await getDocs(query(collection(db,'contacts'),where('day','==',today)));
     const sold={};cs.docs.forEach(d=>{const x=d.data();if(x.st==='sold')sold[x.rep]=(sold[x.rep]||0)+1});
     const P=Object.fromEntries(ps.docs.map(d=>[d.data().rep,d.data()]));
-    $('aToday').innerHTML=reps.map(([e,n])=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;return `<div style="margin-top:8px"><div class="row"><b style="color:var(--ink)">${esc(n)}</b><span class="sp">${p?`${dn} / ${tot}`:'لسه مافتحش'} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
+    const cnt=async q=>{try{return (await getCountFromServer(q)).data().count}catch(e){return '—'}};
+    const stats=await Promise.all(reps.map(async([e])=>[await cnt(query(collection(db,'customers'),where('rep','==',e))),await cnt(query(collection(db,'customers'),where('rep','==',e),where('st','==','new')))]));
+    $('aToday').innerHTML=reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh]=stats[i];return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div><div>عملاءه: ${typeof all==='number'?fmt(all):all} · اتواصل مع ${typeof all==='number'&&typeof fresh==='number'?fmt(all-fresh):'—'} · لسه ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
+    $('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{viewAs=b.dataset.as;tab='today';viewToday();scrollTo(0,0)});
+    $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
 }
 async function importCustomers(){
