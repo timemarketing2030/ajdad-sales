@@ -39,6 +39,24 @@ nav button[aria-current=true]{color:var(--oud);font-weight:700;box-shadow:inset 
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);margin-top:10px}
 .f input,.f select,.f textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px;font-size:16px;width:100%;color:var(--ink)}
 .done{opacity:.6}
+.cc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 0 #0000000a,0 6px 18px -12px #3b241640}
+.cc.isvip{border-inline-start:4px solid var(--gold)}
+.cc-top{display:flex;gap:12px;align-items:center}
+.av{flex:none;width:46px;height:46px;border-radius:50%;background:var(--oud);color:#f1d9a8;display:grid;place-items:center;font-weight:700;font-size:17px}
+.cc-id{flex:1}.cc-id .nm{font-size:18px;line-height:1.3}
+.cc-tags{display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+.cc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.cc-stats div{background:var(--bg);border-radius:12px;padding:8px 10px;text-align:center}
+.cc-stats b{display:block;font-size:17px;line-height:1.2;color:var(--oud);white-space:nowrap}
+.cc-stats span{font-size:12px;color:var(--mute)}
+.cc-seg{margin-top:10px;font-size:13px;color:var(--gold);font-weight:600}
+.cc-prods{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cc-prods span{background:var(--chip);border-radius:999px;padding:3px 10px;font-size:13px}
+.cc-last{margin-top:8px;font-size:14px;background:#fbf4e6;border-radius:10px;padding:6px 10px}
+.cc-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.cc-act .btn.g{grid-column:1/-1}
+.cc-act .btn{width:100%}
+
 dialog{border:0;border-radius:16px;padding:0;width:min(560px,96vw);max-height:92vh;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:#0006}
 .dlg{padding:16px;overflow-y:auto;max-height:92vh}
@@ -145,11 +163,21 @@ function drawToday(){
   bindCards();
   if(viewAs){$('backAdm').onclick=()=>{viewAs=null;go('admin')};$('repRep').onclick=()=>{const r=viewAs;viewAs=null;tab='admin-report';viewReport(true,r)}}
 }
+const WA_SVG='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>';
+const PH_SVG='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
+function agoTx(ls){if(!ls)return'ما اشترى';const d=Math.round((Date.now()-Date.parse(ls+'T00:00:00'))/864e5);return d<1?'النهارده':d<30?`من ${d} يوم`:d<365?`من ${Math.round(d/30)} شهر`:`من ${(d/365).toFixed(1)} سنة`}
 function custCard(c,isDone,isDue){
-  return `<div class="card ${isDone?'done':''}" data-id="${esc(c.id)}"><div class="row"><div><div class="nm">${esc(c.n)}</div><div class="sub">${esc(c.c||'—')} · ${c.o} طلب · ${fmt(c.s)} ر.س · آخر شراء ${esc(c.ls||'—')}</div></div><div class="sp">${c.vip?'<span class="tag vip">من الكبار</span> ':''}${isDue?'<span class="tag due">متابعة</span> ':''}${isDone?'<span class="tag ok">تم</span>':''}</div></div>
-  <div class="sub" style="margin-top:6px">${esc(c.seg||'')}${c.pr?' · بيشتري: '+esc(c.pr):''}</div>
-  ${c.st&&c.st!=='new'?`<div class="sub">آخر حالة: <b>${esc(ST[c.st]||c.st)}</b>${c.ln?' — '+esc(c.ln):''}</div>`:''}
-  <div class="row noprint" style="margin-top:10px"><a class="btn wa" data-act="wa" href="${waUrl(c,0)}" target="_blank" rel="noopener">واتساب</a><a class="btn" href="tel:+${esc(c.id)}">اتصال</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}</div></div>`;
+  const ini=(c.n||'؟').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('');
+  const prods=(c.pr||'').split('،').map(x=>x.trim()).filter(Boolean).slice(0,4);
+  return `<article class="cc ${isDone?'done':''}${c.vip?' isvip':''}" data-id="${esc(c.id)}">
+  <div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(c.n)}</div><div class="sub">${esc(c.c||'بدون مدينة')}</div></div>
+  <div class="cc-tags">${c.vip?'<span class="tag vip">من الكبار</span>':''}${isDue?'<span class="tag due">متابعة</span>':''}${isDone?'<span class="tag ok">تم ✓</span>':''}</div></div>
+  <div class="cc-stats"><div><b>${fmt(c.s)}</b><span>ر.س مشتريات</span></div><div><b>${c.o}</b><span>${c.o===1?'طلب':'طلبات'}</span></div><div><b>${esc(agoTx(c.ls))}</b><span>آخر شراء</span></div></div>
+  ${c.seg?`<div class="cc-seg">${esc(c.seg)}</div>`:''}
+  ${prods.length?`<div class="cc-prods">${prods.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`:''}
+  ${c.st&&c.st!=='new'?`<div class="cc-last">آخر حالة: <b>${esc(ST[c.st]||c.st)}</b>${c.ln?' — '+esc(c.ln):''}</div>`:''}
+  <div class="cc-act noprint"><a class="btn wa" data-act="wa" href="${waUrl(c,0)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(c.id)}">${PH_SVG} اتصال</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}</div>
+  </article>`;
 }
 function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]))}
 function msgFor(c,i){const t=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL)[i||0];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName())}
