@@ -94,27 +94,27 @@ onAuthStateChanged(auth,async u=>{
     team=s.data();
   }catch(e){return denied()}
   const em=u.email.toLowerCase();
-  role=(team.admins||[]).includes(em)?'admin':(team.reps||{})[em]?'rep':null;
+  role=(team.admins||[]).includes(em)?'admin':(team.reps||{})[em]?'rep':(team.viewers||{})[em]?'viewer':null;
   if(!role)return denied();
-  $('who').textContent=`${myName()} · ${role==='admin'?'مدير':'مبيعات'}`;
-  buildNav();go(role==='admin'?'admin':'today');
+  $('who').textContent=`${myName()} · ${role==='admin'?'مدير':role==='viewer'?'متابعة':'مبيعات'}`;
+  buildNav();go(role==='admin'?'admin':role==='viewer'?'watch':'today');
 });
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
 function bootstrap(){
   $('app').innerHTML=`<div class="card"><div class="nm">أول تشغيل</div><p>مفيش فريق متسجل لسه. لو انت صاحب التطبيق، دوس تحت وهتبقى انت المدير (${esc(me.email)}).</p><button class="btn p" id="bs" type="button">أنا المدير — ابدأ</button></div>`;
   $('bs').onclick=async()=>{try{await setDoc(doc(db,'config','team'),{admins:[me.email.toLowerCase()],reps:{'aibrehim04@gmail.com':'أحمد سلام','rehabelsaidrehabe2021@gmail.com':'رحاب'},adminNames:{[me.email.toLowerCase()]:'إسلام'},quota:30,tpl:DEF_TPL});location.reload()}catch(e){toast('مش مسموح: '+e.code)}};
 }
-const myName=()=>{const em=me.email.toLowerCase();return (team.reps||{})[em]||(team.adminNames||{})[em]||me.displayName||em};
+const myName=()=>{const em=me.email.toLowerCase();return (team.reps||{})[em]||(team.viewers||{})[em]||(team.adminNames||{})[em]||me.displayName||em};
 const repName=em=>(team.reps||{})[em]||(team.adminNames||{})[em]||em;
 
 /* ---------- nav ---------- */
 function buildNav(){
-  const t=[['today','مهام اليوم'],['search','بحث'],['report','تقريري']];if(role==='admin')t.unshift(['admin','الإدارة']);
+  let t=[['today','مهام اليوم'],['search','بحث'],['report','تقريري']];if(role==='admin')t.unshift(['admin','الإدارة'],['watch','المتابعة']);if(role==='viewer')t=[['watch','المتابعة'],['tl','سجل التواصل']];
   $('nav').innerHTML=t.map(([k,v])=>`<button type="button" data-t="${k}">${v}</button>`).join('');$('nav').classList.remove('hide');
   $('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 }
 function go(t){viewAs=null;tab=t;[...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
-  ({today:viewToday,search:viewSearch,report:viewReport,admin:viewAdmin})[t]();scrollTo(0,0)}
+  ({today:viewToday,search:viewSearch,report:viewReport,admin:viewAdmin,watch:viewWatch,tl:()=>viewReport(true)})[t]();scrollTo(0,0)}
 
 /* ---------- today ---------- */
 let viewAs=null;
@@ -210,7 +210,7 @@ function viewSearch(){
 async function fetchContacts(from,to,rep){
   const fromT=Timestamp.fromDate(new Date(from+'T00:00:00')),toT=Timestamp.fromDate(new Date(to+'T23:59:59'));
   let q;
-  if(role==='admin'&&rep!=='me')q=query(collection(db,'contacts'),where('at','>=',fromT),where('at','<=',toT),orderBy('at','desc'));
+  if((role==='admin'||role==='viewer')&&rep!=='me')q=query(collection(db,'contacts'),where('at','>=',fromT),where('at','<=',toT),orderBy('at','desc'));
   else q=query(collection(db,'contacts'),where('rep','==',me.email.toLowerCase()));
   const s=await getDocs(q);
   return s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>{const t=x.at?.toDate?.();return t&&t>=fromT.toDate()&&t<=toT.toDate()&&(!rep||rep==='me'||rep==='all'||x.rep===rep)}).sort((a,b)=>b.at.toMillis()-a.at.toMillis());
@@ -237,12 +237,13 @@ function drawReport(rows,admin){
   ${admin&&Object.keys(byRep).length>1?`<table style="margin-top:10px"><tr><th>الموظف</th><th>تواصل</th><th>باع</th></tr>${Object.entries(byRep).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.n}</td><td>${v.sold}</td></tr>`).join('')}</table>`:''}
   <div class="row noprint" style="margin-top:10px"><button class="btn p" id="rCsv" type="button">تنزيل إكسيل (CSV)</button><button class="btn" id="rPrint" type="button">طباعة / PDF</button></div></div>
   <div class="card scroll"><table><tr><th>الوقت</th>${admin?'<th>الموظف</th>':''}<th>العميل</th><th>النتيجة</th><th>رقم الطلب</th><th>ملاحظة</th><th class="noprint">الإثبات</th></tr>
-  ${rows.map(r=>`<tr><td>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}))}</td>${admin?`<td>${esc(r.repName)}</td>`:''}<td>${esc(r.n)}<div class="sub" dir="ltr" style="text-align:end">+${esc(r.p)}</div></td><td>${esc(ST[r.st]||r.st)}</td><td>${esc(r.order||'')}${r.st==='sold'?(r.verified?' <span class="tag ok">متأكد</span>':admin?` <button class="btn noprint" type="button" data-ver="${esc(r.id)}" style="min-height:32px;padding:2px 8px">أكّد</button>`:' <span class="tag">بيتراجع</span>'):''}</td><td>${esc(r.note||'')}</td><td class="noprint"><button class="btn" type="button" data-pf="${esc(r.id)}" style="min-height:32px;padding:2px 8px">عرض</button></td></tr>`).join('')||'<tr><td colspan="7">مفيش تواصل في الفترة دي.</td></tr>'}</table></div>`;
+  ${rows.map(r=>`<tr><td>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}))}</td>${admin?`<td>${esc(r.repName)}</td>`:''}<td>${admin?`<button type="button" class="btn noprint" data-hist="${esc(r.p)}" style="min-height:30px;padding:0 8px;font-weight:600">${esc(r.n)}</button><span class="hide">${esc(r.n)}</span>`:esc(r.n)}<div class="sub" dir="ltr" style="text-align:end">+${esc(r.p)}</div></td><td>${esc(ST[r.st]||r.st)}</td><td>${esc(r.order||'')}${r.st==='sold'?(r.verified?' <span class="tag ok">متأكد</span>':role==='admin'?` <button class="btn noprint" type="button" data-ver="${esc(r.id)}" style="min-height:32px;padding:2px 8px">أكّد</button>`:' <span class="tag">بيتراجع</span>'):''}</td><td>${esc(r.note||'')}</td><td class="noprint"><button class="btn" type="button" data-pf="${esc(r.id)}" style="min-height:32px;padding:2px 8px">عرض</button></td></tr>`).join('')||'<tr><td colspan="7">مفيش تواصل في الفترة دي.</td></tr>'}</table></div>`;
   $('rCsv').onclick=()=>download(`تقرير-${admin?'الفريق':myName()}-${$('rF').value}-${$('rT').value}.csv`,csv(rows));
   $('rPrint').onclick=()=>print();
   const byId=Object.fromEntries(rows.map(r=>[r.id,r]));
   $('rOut').querySelectorAll('[data-pf]').forEach(b=>b.onclick=async()=>{const r=byId[b.dataset.pf];let pf='';try{const s=await getDoc(doc(db,'proofs',r.id));pf=s.exists()?String(s.data().proof||''):''}catch(e){}
     $('dlgBody').innerHTML=`<div class="row"><div class="nm">${esc(r.n)}</div><button class="btn sp" value="x" type="submit">إغلاق</button></div><div class="sub">${esc(r.repName)} · ${esc(ST[r.st]||r.st)}${r.order?' · طلب '+esc(r.order):''}</div>${pf.startsWith('data:image/jpeg;base64,')?`<img class="shot" src="${pf}" alt="إثبات التواصل">`:'<p>مفيش صورة.</p>'}`;$('dlg').showModal()});
+  $('rOut').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.textContent));
   $('rOut').querySelectorAll('[data-ver]').forEach(b=>b.onclick=async()=>{try{await updateDoc(doc(db,'contacts',b.dataset.ver),{verified:true});b.outerHTML='<span class="tag ok">متأكد</span>';toast('اتأكد ✓')}catch(e){toast('ما اتحفظش')}});
 }
 
@@ -254,6 +255,7 @@ async function viewAdmin(){
   <details class="card"><summary class="nm">الفريق والإعدادات</summary>
     <label class="f">إيميلات الإدارة (واحد في كل سطر)<textarea id="aAdm" rows="2" dir="ltr">${esc((team.admins||[]).join('\n'))}</textarea></label>
     <label class="f">فريق المبيعات — كل سطر: الإيميل، الاسم<textarea id="aReps" rows="3" dir="ltr">${esc(reps.map(([e,n])=>e+', '+n).join('\n'))}</textarea></label>
+    <label class="f">المتابعين (عرض بس، زي أبو فهد) — كل سطر: الإيميل، الاسم<textarea id="aView" rows="2" dir="ltr">${esc(Object.entries(team.viewers||{}).map(([e,n])=>e+', '+n).join('\n'))}</textarea></label>
     <label class="f">عدد العملاء لكل موظف في اليوم<input id="aQ" type="number" min="5" max="200" value="${+team.quota||30}"></label>
     <label class="f">رسايل الواتساب — كل رسالة فقرة، أول سطر اسمها. {الاسم} {المنتج} {الموظف}<textarea id="aTpl" rows="8">${esc((team.tpl||DEF_TPL).map(t=>t.n+'\n'+t.t).join('\n\n'))}</textarea></label>
     <button class="btn p" id="aSave" type="button" style="margin-top:10px">حفظ</button></details>
@@ -264,9 +266,10 @@ async function viewAdmin(){
   $('aSave').onclick=async()=>{
     const admins=$('aAdm').value.split('\n').map(s=>s.trim().toLowerCase()).filter(s=>s.includes('@'));
     const rp={};$('aReps').value.split('\n').forEach(l=>{const [e,...n]=l.split(',');if(e&&e.includes('@'))rp[e.trim().toLowerCase()]=n.join(',').trim()||e.trim()});
+    const vw={};$('aView').value.split('\n').forEach(l=>{const [e,...n]=l.split(',');if(e&&e.includes('@'))vw[e.trim().toLowerCase()]=n.join(',').trim()||e.trim()});
     const tpl=$('aTpl').value.split(/\n\s*\n/).map(b=>{const l=b.trim().split('\n');return{n:l[0].trim(),t:l.slice(1).join('\n').trim()}}).filter(t=>t.n&&t.t);
     if(!admins.includes(me.email.toLowerCase()))return toast('لازم إيميلك يفضل في الإدارة');
-    try{await updateDoc(doc(db,'config','team'),{admins,reps:rp,quota:Math.max(5,+$('aQ').value||30),tpl:tpl.length?tpl:DEF_TPL});team={...team,admins,reps:rp,quota:+$('aQ').value||30,tpl};toast('اتحفظ ✓')}catch(e){toast('ما اتحفظش: '+e.code)}};
+    try{await updateDoc(doc(db,'config','team'),{admins,reps:rp,viewers:vw,quota:Math.max(5,+$('aQ').value||30),tpl:tpl.length?tpl:DEF_TPL});team={...team,admins,reps:rp,viewers:vw,quota:+$('aQ').value||30,tpl};toast('اتحفظ ✓')}catch(e){toast('ما اتحفظش: '+e.code)}};
   $('aImp').onclick=importCustomers;
   try{
     const ps=await getDocs(query(collection(db,'plans'),where('date','==',today)));
@@ -279,6 +282,31 @@ async function viewAdmin(){
     $('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{viewAs=b.dataset.as;tab='today';viewToday();scrollTo(0,0)});
     $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
+}
+
+/* ---------- watch (Abu Fahd) ---------- */
+async function viewWatch(){
+  const reps=Object.entries(team.reps||{}),today=ymd();
+  $('app').innerHTML=`<div class="card"><div class="nm">متابعة الفريق — النهارده ${today}</div><div id="wT" class="sub">جاري التحميل…</div></div><div class="card"><div class="nm">آخر التواصل</div><div id="wF" class="sub">جاري التحميل…</div></div>`;
+  try{
+    const ps=await getDocs(query(collection(db,'plans'),where('date','==',today)));
+    const P=Object.fromEntries(ps.docs.map(d=>[d.data().rep,d.data()]));
+    const rows=await fetchContacts(addDays(-6),today,'all');
+    const td=rows.filter(r=>r.day===today);
+    $('wT').innerHTML=reps.map(([e,n])=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const mine=td.filter(r=>r.rep===e);const sold=mine.filter(r=>r.st==='sold').length;const wk=rows.filter(r=>r.rep===e);
+      return `<div style="margin-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">${p?`${dn} من ${tot}`:'لسه مابدأش'} · باع ${sold}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div><div>آخر 7 أيام: ${wk.length} تواصل · ${wk.filter(r=>r.st==='sold').length} طلب · ${wk.filter(r=>r.st==='interested').length} مهتم</div></div>`}).join('')||'مفيش فريق.';
+    const feed=rows.slice(0,40);
+    $('wF').innerHTML=feed.length?feed.map(r=>`<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row"><b style="color:var(--ink)">${esc(r.repName)}</b><span>كلّم</span><button type="button" class="btn" data-hist="${esc(r.p)}" style="min-height:30px;padding:0 8px;font-weight:600">${esc(r.n)}</button><span class="sp tag${r.st==='sold'?' ok':''}">${esc(ST[r.st]||r.st)}</span></div><div>${esc(r.at.toDate().toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))}${r.order?' · طلب رقم '+esc(r.order):''}${r.next?' · متابعة '+esc(r.next):''}</div>${r.note?`<div style="color:var(--ink)">${esc(r.note)}</div>`:''}</div>`).join('')+'<p class="sub">لكل التواصل بفترة تختارها: تبويب "سجل التواصل".</p>':'لسه مفيش تواصل الأسبوع ده.';
+    $('wF').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.textContent));
+  }catch(e){$('wT').textContent='ما قدرنا نجيب البيانات ('+(e.code||e.message)+')'}
+}
+async function custHistory(p,name){
+  $('dlgBody').innerHTML=`<div class="row"><div class="nm">${esc(name)}</div><button class="btn sp" value="x" type="submit">إغلاق</button></div><div class="sub" dir="ltr" style="text-align:end">+${esc(p)}</div><div id="hB" class="sub">جاري التحميل…</div>`;$('dlg').showModal();
+  try{const s=await getDocs(query(collection(db,'contacts'),where('p','==',p)));
+    const L=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.at).sort((a,b)=>b.at.toMillis()-a.at.toMillis());
+    $('hB').innerHTML=L.map(r=>`<div class="log" style="border-inline-start:3px solid var(--gold);padding-inline-start:10px;margin:10px 0"><b style="color:var(--ink)">${esc(ST[r.st]||r.st)}</b> · ${esc(r.repName)}<div>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}))}${r.order?' · طلب '+esc(r.order)+(r.verified?' (متأكد)':''):''}</div>${r.note?`<div style="color:var(--ink)">${esc(r.note)}</div>`:''}<button type="button" class="btn" data-pf2="${esc(r.id)}" style="min-height:30px;padding:0 8px;margin-top:4px">الإثبات</button><div data-img="${esc(r.id)}"></div></div>`).join('')||'مفيش تواصل مسجل مع العميل ده.';
+    $('hB').querySelectorAll('[data-pf2]').forEach(b=>b.onclick=async()=>{const box=$('hB').querySelector(`[data-img="${b.dataset.pf2}"]`);try{const d=await getDoc(doc(db,'proofs',b.dataset.pf2));const pf=d.exists()?String(d.data().proof||''):'';box.innerHTML=pf.startsWith('data:image/jpeg;base64,')?`<img class="shot" src="${pf}" alt="إثبات التواصل">`:'مفيش صورة.'}catch(e){box.textContent='ما قدرنا نجيب الصورة.'}});
+  }catch(e){$('hB').textContent='ما قدرنا نجيب السجل ('+(e.code||e.message)+')'}
 }
 async function importCustomers(){
   const f=$('aFile').files[0];if(!f)return toast('اختار الملف');
