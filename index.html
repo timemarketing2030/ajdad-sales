@@ -39,6 +39,9 @@ nav button[aria-current=true]{color:var(--oud);font-weight:700;box-shadow:inset 
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);margin-top:10px}
 .f input,.f select,.f textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px;font-size:16px;width:100%;color:var(--ink)}
 .done{opacity:.6}
+.dl{margin-top:8px;font-size:14px;border-radius:10px;padding:7px 10px;background:#eef6ef;color:#1d6b3b;font-weight:600}
+.dl.warn{background:#fdf3dc;color:#8a5a00}.dl.bad{background:#fbe6e2;color:#a3321f}
+
 #printArea{display:none}
 .cart-items{display:grid;gap:6px;margin-top:10px}
 .cart-items div{display:flex;align-items:center;gap:10px;font-size:14px}
@@ -141,6 +144,13 @@ function buildNav(){
 function go(t){viewAs=null;tab=t;[...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
   ({today:viewToday,search:viewSearch,report:viewReport,admin:viewAdmin,watch:viewWatch,carts:viewCarts,tl:()=>viewReport(true)})[t]();scrollTo(0,0)}
 
+
+function daysSince(ds){return Math.max(0,Math.round((Date.parse(ymd()+'T00:00:00')-Date.parse(ds+'T00:00:00'))/864e5))}
+function deadlineInfo(){const end=team.shiftEnd||'17:00';const [h,m]=end.split(':').map(Number);const t=new Date();t.setHours(h,m||0,0,0);const mins=Math.round((t-Date.now())/6e4);
+  const txt=mins>=60?`${Math.floor(mins/60)} ساعة${mins%60?` و${mins%60} دقيقة`:''}`:`${mins} دقيقة`;return{end:end,mins,over:mins<=0,txt}}
+const slaH=()=>Math.max(1,+team.cartSla||2);
+function cartDeadline(k){return Date.parse(k.created)+slaH()*36e5}
+function fmtDur(ms){const m=Math.round(Math.abs(ms)/6e4);return m<60?`${m} دقيقة`:m<1440?`${Math.round(m/60)} ساعة`:`${Math.round(m/1440)} يوم`}
 /* ---------- today ---------- */
 let viewAs=null;
 async function loadPlan(){
@@ -152,7 +162,11 @@ async function loadPlan(){
   const dueIds=due.docs.filter(d=>d.data().next&&!['sold','notint','wrong','dnc'].includes(d.data().st)).map(d=>d.id);
   let fresh=[];const need=Math.max(0,quota-dueIds.length);
   if(need){const f=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('st','==','new'),orderBy('prio'),limit(need)));fresh=f.docs.map(d=>d.id)}
-  const id=`${em}__${today}`;plan={rep:em,date:today,ids:[...dueIds,...fresh],due:dueIds,done:[]};
+  let late=[];try{const ps=await getDocs(query(collection(db,'plans'),where('rep','==',em)));const prev=ps.docs.map(d=>d.data()).filter(x=>x.date<today).sort((a,b)=>b.date.localeCompare(a.date))[0];
+    if(prev){const dn=new Set(prev.done||[]);late=(prev.ids||[]).filter(x=>!dn.has(x)&&!dueIds.includes(x));late=late.map(x=>[x,(prev.lateFrom||{})[x]||prev.date]);}}catch(e){}
+  const lateIds=late.map(x=>x[0]),lateFrom=Object.fromEntries(late);
+  fresh=fresh.filter(x=>!lateIds.includes(x)).slice(0,Math.max(0,need-lateIds.length));
+  const id=`${em}__${today}`;plan={rep:em,date:today,ids:[...lateIds,...dueIds,...fresh],due:dueIds,late:lateIds,lateFrom,done:[]};
   await setDoc(doc(db,'plans',id),plan);plan.id=id;
 }
 async function viewToday(){
@@ -164,22 +178,25 @@ async function viewToday(){
 }
 function drawToday(){
   const done=new Set(plan.done||[]),n=planCust.length,d=planCust.filter(c=>done.has(c.id)).length;
-  const list=[...planCust].sort((a,b)=>done.has(a.id)-done.has(b.id));
-  $('app').innerHTML=(viewAs?`<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b><button class="btn sp" id="backAdm" type="button">رجوع للإدارة</button><button class="btn" id="repRep" type="button">تقريره</button></div></div>`:'')+`<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${d} / ${n}</div></div><div class="sp sub">${plan.due.length} متابعة · ${n-plan.due.length} جديد</div></div><div class="prog"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>${d===n&&n?'<div class="tag ok">خلّصت مهام النهارده 👏</div>':''}</div>`+
-  (list.map(c=>custCard(c,done.has(c.id),plan.due.includes(c.id))).join('')||'<div class="card center">مفيش عملاء متوزعين عليك لسه. كلّم الإدارة.</div>');
+  const lateS=new Set(plan.late||[]);const rank=c=>done.has(c.id)?3:lateS.has(c.id)?0:plan.due.includes(c.id)?1:2;
+  const list=[...planCust].sort((a,b)=>rank(a)-rank(b));
+  const dl=deadlineInfo(),left=n-d;
+  $('app').innerHTML=(viewAs?`<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b><button class="btn sp" id="backAdm" type="button">رجوع للإدارة</button><button class="btn" id="repRep" type="button">تقريره</button></div></div>`:'')+`<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${d} / ${n}</div></div><div class="sp sub">${plan.due.length} متابعة · ${n-plan.due.length} جديد</div></div><div class="prog"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>${d===n&&n?'<div class="tag ok">خلّصت مهام النهارده 👏</div>':`<div class="dl ${dl.over?'bad':dl.mins<90?'warn':''}">${dl.over?`⏰ الدوام خلص الساعة ${esc(dl.end)} — فاضل ${left} عميل ما اتكلموش وهيترحّلوا لبكرة كمتأخرين`:`⏰ الديدلاين: النهارده الساعة ${esc(dl.end)} — فاضل ${dl.txt} و${left} عميل`}</div>`}${lateS.size?`<div class="dl bad" style="margin-top:6px">${lateS.size} عميل متأخر من أيام فاتت — دول الأول</div>`:''}</div>`+
+  (list.map(c=>custCard(c,done.has(c.id),plan.due.includes(c.id),lateS.has(c.id)?(plan.lateFrom||{})[c.id]:null)).join('')||'<div class="card center">مفيش عملاء متوزعين عليك لسه. كلّم الإدارة.</div>');
   bindCards();
   if(viewAs){$('backAdm').onclick=()=>{viewAs=null;go('admin')};$('repRep').onclick=()=>{const r=viewAs;viewAs=null;tab='admin-report';viewReport(true,r)}}
 }
 const WA_SVG='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>';
 const PH_SVG='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
 function agoTx(ls){if(!ls)return'ما اشترى';const d=Math.round((Date.now()-Date.parse(ls+'T00:00:00'))/864e5);return d<1?'النهارده':d<30?`من ${d} يوم`:d<365?`من ${Math.round(d/30)} شهر`:`من ${(d/365).toFixed(1)} سنة`}
-function custCard(c,isDone,isDue){
+function custCard(c,isDone,isDue,lateFrom){
   const ini=(c.n||'؟').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('');
   const prods=(c.pr||'').split('،').map(x=>x.trim()).filter(Boolean).slice(0,4);
   return `<article class="cc ${isDone?'done':''}${c.vip?' isvip':''}" data-id="${esc(c.id)}">
   <div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(c.n)}</div><div class="sub">${esc(c.c||'بدون مدينة')}</div></div>
-  <div class="cc-tags">${c.vip?'<span class="tag vip">من الكبار</span>':''}${isDue?'<span class="tag due">متابعة</span>':''}${isDone?'<span class="tag ok">تم ✓</span>':''}</div></div>
+  <div class="cc-tags">${c.vip?'<span class="tag vip">من الكبار</span>':''}${lateFrom?`<span class="tag due">متأخر ${daysSince(lateFrom)} يوم</span>`:''}${isDue?'<span class="tag due">متابعة</span>':''}${isDone?'<span class="tag ok">تم ✓</span>':''}</div></div>
   <div class="cc-stats"><div><b>${fmt(c.s)}</b><span>ر.س مشتريات</span></div><div><b>${c.o}</b><span>${c.o===1?'طلب':'طلبات'}</span></div><div><b>${esc(agoTx(c.ls))}</b><span>آخر شراء</span></div></div>
+  ${!isDone&&plan&&plan.ids&&plan.ids.includes(c.id)?`<div class="dl ${lateFrom||(c.next&&c.next<ymd())?'bad':''}" style="margin-top:10px">${lateFrom?`⏰ كان المفروض يتكلم يوم ${esc(lateFrom)} — متأخر`:c.next&&c.next<ymd()?`⏰ معاد المتابعة كان ${esc(c.next)} — متأخر ${daysSince(c.next)} يوم`:`⏰ آخر معاد: النهارده الساعة ${esc(deadlineInfo().end)}`}</div>`:''}
   ${c.seg?`<div class="cc-seg">${esc(c.seg)}</div>`:''}
   ${prods.length?`<div class="cc-prods">${prods.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`:''}
   ${c.st&&c.st!=='new'?`<div class="cc-last">آخر حالة: <b>${esc(ST[c.st]||c.st)}</b>${c.ln?' — '+esc(c.ln):''}</div>`:''}
@@ -225,11 +242,11 @@ function logDialog(c,cart){
       const cref=doc(collection(db,'contacts'));
       b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st,order:ord,verified:false,next:next||'',note,interest,objection,hasProof:true,...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
-      if(cart)b.update(doc(db,'carts',cart.id),{st,lc:ymd(),ln:note.slice(0,120),...(st==='sold'?{repOrder:ord}:{})});
+      if(cart)b.update(doc(db,'carts',cart.id),{st,lc:ymd(),ln:note.slice(0,120),...(cart.firstContact?{}:{firstContact:new Date().toISOString()}),...(st==='sold'?{repOrder:ord}:{})});
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
       if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
       await b.commit();
-      if(cart){Object.assign(cart,{st,ln:note});$('dlg').close();toast('اتسجل ✓');drawCarts();return}
+      if(cart){Object.assign(cart,{st,ln:note,firstContact:cart.firstContact||new Date().toISOString()});$('dlg').close();toast('اتسجل ✓');drawCarts();return}
       Object.assign(c,{st,next,ln:note});$('dlg').close();toast('اتسجل ✓');if(tab==='today')drawToday();
     }catch(e){$('lSave').disabled=false;$('lMsg').textContent='ما اتحفظش: '+(e.code||e.message)}
   };
@@ -298,6 +315,7 @@ async function viewAdmin(){
     <label class="f">فريق المبيعات — كل سطر: الإيميل، الاسم<textarea id="aReps" rows="3" dir="ltr">${esc(reps.map(([e,n])=>e+', '+n).join('\n'))}</textarea></label>
     <label class="f">المتابعين (عرض بس، زي أبو فهد) — كل سطر: الإيميل، الاسم<textarea id="aView" rows="2" dir="ltr">${esc(Object.entries(team.viewers||{}).map(([e,n])=>e+', '+n).join('\n'))}</textarea></label>
     <label class="f">عدد العملاء لكل موظف في اليوم<input id="aQ" type="number" min="5" max="200" value="${+team.quota||30}"></label>
+    <div class="row"><label class="f" style="flex:1">آخر الدوام (ديدلاين مهام اليوم)<input id="aEnd" type="time" value="${esc(team.shiftEnd||'17:00')}"></label><label class="f" style="flex:1">السلة المتروكة لازم يتكلم فيها خلال (ساعات)<input id="aSla" type="number" min="1" max="48" value="${+team.cartSla||2}"></label></div>
     <label class="f">رسايل الواتساب — كل رسالة فقرة، أول سطر اسمها. {الاسم} {المنتج} {الموظف}<textarea id="aTpl" rows="8">${esc((team.tpl||DEF_TPL).map(t=>t.n+'\n'+t.t).join('\n\n'))}</textarea></label>
     <button class="btn p" id="aSave" type="button" style="margin-top:10px">حفظ</button></details>
   <details class="card"><summary class="nm">استيراد العملاء وتوزيعهم</summary>
@@ -310,7 +328,7 @@ async function viewAdmin(){
     const vw={};$('aView').value.split('\n').forEach(l=>{const [e,...n]=l.split(',');if(e&&e.includes('@'))vw[e.trim().toLowerCase()]=n.join(',').trim()||e.trim()});
     const tpl=$('aTpl').value.split(/\n\s*\n/).map(b=>{const l=b.trim().split('\n');return{n:l[0].trim(),t:l.slice(1).join('\n').trim()}}).filter(t=>t.n&&t.t);
     if(!admins.includes(me.email.toLowerCase()))return toast('لازم إيميلك يفضل في الإدارة');
-    try{await updateDoc(doc(db,'config','team'),{admins,reps:rp,viewers:vw,quota:Math.max(5,+$('aQ').value||30),tpl:tpl.length?tpl:DEF_TPL});team={...team,admins,reps:rp,viewers:vw,quota:+$('aQ').value||30,tpl};toast('اتحفظ ✓')}catch(e){toast('ما اتحفظش: '+e.code)}};
+    try{await updateDoc(doc(db,'config','team'),{admins,reps:rp,viewers:vw,quota:Math.max(5,+$('aQ').value||30),shiftEnd:$('aEnd').value||'17:00',cartSla:Math.max(1,+$('aSla').value||2),tpl:tpl.length?tpl:DEF_TPL});team={...team,admins,reps:rp,viewers:vw,quota:+$('aQ').value||30,shiftEnd:$('aEnd').value||'17:00',cartSla:Math.max(1,+$('aSla').value||2),tpl};toast('اتحفظ ✓')}catch(e){toast('ما اتحفظش: '+e.code)}};
   $('aImp').onclick=importCustomers;
   try{
     const ps=await getDocs(query(collection(db,'plans'),where('date','==',today)));
@@ -333,9 +351,13 @@ async function viewWatch(){
     const ps=await getDocs(query(collection(db,'plans'),where('date','==',today)));
     const P=Object.fromEntries(ps.docs.map(d=>[d.data().rep,d.data()]));
     const rows=await fetchContacts(addDays(-6),today,'all');
+    const cnt=async q=>{try{return (await getCountFromServer(q)).data().count}catch(e){return 0}};
+    const lateFU=Object.fromEntries(await Promise.all(reps.map(async([e])=>[e,await cnt(query(collection(db,'customers'),where('rep','==',e),where('next','<',today)))])));
+    let openCarts=[];try{const cs=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));openCarts=cs.docs.map(d=>d.data())}catch(e){}
+    const dl=deadlineInfo();
     const td=rows.filter(r=>r.day===today);
     $('wT').innerHTML=reps.map(([e,n])=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const mine=td.filter(r=>r.rep===e);const sold=mine.filter(r=>r.st==='sold').length;const wk=rows.filter(r=>r.rep===e);
-      return `<div style="margin-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">${p?`${dn} من ${tot}`:'لسه مابدأش'} · باع ${sold}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div><div>آخر 7 أيام: ${wk.length} تواصل · ${wk.filter(r=>r.st==='sold').length} طلب · ${wk.filter(r=>r.st==='interested').length} مهتم</div></div>`}).join('')||'مفيش فريق.';
+      return `<div style="margin-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">${p?`${dn} من ${tot}`:'لسه مابدأش'} · باع ${sold}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div><div>آخر 7 أيام: ${wk.length} تواصل · ${wk.filter(r=>r.st==='sold').length} طلب · ${wk.filter(r=>r.st==='interested').length} مهتم</div>${(()=>{const lc=openCarts.filter(k=>k.rep===e&&(!k.st||k.st==='new')&&cartDeadline(k)<Date.now()).length,lp=p?(p.late||[]).filter(x=>!(p.done||[]).includes(x)).length:0,left=tot-dn,items=[];if(lateFU[e])items.push(`${lateFU[e]} متابعة فات معادها`);if(lp)items.push(`${lp} عميل مترحّل من أيام فاتت`);if(lc)items.push(`${lc} سلة متروكة متأخرة`);if(dl.over&&p&&left>0)items.push(`${left} من مهام النهارده ما اتعملتش والدوام خلص`);return items.length?`<div class="dl bad">⚠️ تأخير: ${items.join(' · ')}</div>`:`<div class="dl">✓ مفيش تأخير</div>`})()}</div>`}).join('')||'مفيش فريق.';
     const feed=rows.slice(0,40);
     $('wF').innerHTML=feed.length?feed.map(r=>`<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row"><b style="color:var(--ink)">${esc(r.repName)}</b><span>كلّم</span><button type="button" class="btn" data-hist="${esc(r.p)}" style="min-height:30px;padding:0 8px;font-weight:600">${esc(r.n)}</button><span class="sp tag${r.st==='sold'?' ok':''}">${esc(ST[r.st]||r.st)}</span></div><div>${esc(r.at.toDate().toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))}${r.order?' · طلب رقم '+esc(r.order):''}${r.next?' · متابعة '+esc(r.next):''}</div>${r.note?`<div style="color:var(--ink)">${esc(r.note)}</div>`:''}</div>`).join('')+'<p class="sub">لكل التواصل بفترة تختارها: تبويب "سجل التواصل".</p>':'لسه مفيش تواصل الأسبوع ده.';
     $('wF').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.textContent));
@@ -369,10 +391,12 @@ function drawCarts(){
   const won=carts.filter(k=>k.outcome==='won'),open=carts.filter(k=>k.outcome==='open'),lost=carts.filter(k=>k.outcome==='lost');
   const sum=a=>a.reduce((x,k)=>x+(+k.total||0),0);
   const reps=Object.entries(team.reps||{});
-  const byRep=role!=='rep'&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>سلات</th><th>اتواصل</th><th>اشترى</th><th>قيمة المسترجع</th></tr>${reps.map(([e,n])=>{const m=carts.filter(k=>k.rep===e),w=m.filter(k=>k.outcome==='won');return `<tr><td>${esc(n)}</td><td>${m.length}</td><td>${m.filter(k=>k.st&&k.st!=='new').length}</td><td>${w.length}</td><td>${fmt(sum(w))} ر.س</td></tr>`}).join('')}</table>`:'';
+  const byRep=role!=='rep'&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>سلات</th><th>اتواصل</th><th>متأخرة</th><th>اشترى</th><th>قيمة المسترجع</th></tr>${reps.map(([e,n])=>{const m=carts.filter(k=>k.rep===e),w=m.filter(k=>k.outcome==='won');return `<tr><td>${esc(n)}</td><td>${m.length}</td><td>${m.filter(k=>k.st&&k.st!=='new').length}</td><td style="color:var(--red);font-weight:600">${m.filter(k=>k.outcome==='open'&&(!k.st||k.st==='new')&&cartDeadline(k)<Date.now()).length}</td><td>${w.length}</td><td>${fmt(sum(w))} ر.س</td></tr>`}).join('')}</table>`:'';
   const list=carts.filter(k=>cartFilter==='all'||k.outcome===cartFilter||(cartFilter==='todo'&&k.outcome==='open'&&(!k.st||k.st==='new')));
+  if(cartFilter==='todo')list.sort((a,b)=>cartDeadline(a)-cartDeadline(b));
+  const lateCarts=open.filter(k=>(!k.st||k.st==='new')&&cartDeadline(k)<Date.now()).length;
   $('app').innerHTML=`<div class="card"><div class="row"><div><div class="sub">السلات المتروكة · آخر 14 يوم${role==='rep'?' — سلاتك':''}</div><div class="big">${fmt(sum(open))} ر.س</div><div class="sub">قيمة السلات المفتوحة دلوقتي (${open.length} سلة)</div></div><div class="sp" style="text-align:end"><div class="tag ok">اشترى ${won.length} · ${fmt(sum(won))} ر.س</div><div class="sub" style="margin-top:4px">النهارده: ${td.length} سلة جديدة</div></div></div>
-   <div class="prog"><i style="width:${carts.length?Math.round(100*won.length/carts.length):0}%"></i></div><div class="sub">نسبة الاسترجاع ${carts.length?Math.round(100*won.length/carts.length):0}%</div>${byRep}</div>
+   <div class="prog"><i style="width:${carts.length?Math.round(100*won.length/carts.length):0}%"></i></div><div class="sub">نسبة الاسترجاع ${carts.length?Math.round(100*won.length/carts.length):0}%</div>${lateCarts?`<div class="dl bad">${lateCarts} سلة عدّى عليها أكتر من ${slaH()} ساعة ومحدش كلّم صاحبها</div>`:''}${byRep}</div>
    <div class="row noprint" style="margin-bottom:10px">${[['todo','محتاجة تواصل'],['open','مفتوحة'],['won','اشترى ✓'],['lost','ما اشترى'],['all','الكل']].map(([k,v])=>`<button type="button" class="btn${cartFilter===k?' p':''}" data-cf="${k}">${v} <span class="sub" style="color:inherit;opacity:.75">${k==='all'?carts.length:k==='todo'?open.filter(x=>!x.st||x.st==='new').length:carts.filter(x=>x.outcome===k).length}</span></button>`).join('')}</div>`+
    (list.map(cartCard).join('')||'<div class="card center">مفيش سلات هنا. السلات الجديدة بتنزل لوحدها كذا مرة في اليوم.</div>');
   $('app').querySelectorAll('[data-cf]').forEach(b=>b.onclick=()=>{cartFilter=b.dataset.cf;drawCarts()});
@@ -386,6 +410,7 @@ function cartCard(k){
   <div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(k.n||'عميل')}</div><div class="sub">${esc(k.c||'')} · ${esc(cartAge(k.created))}${role!=='rep'?' · '+esc(repName(k.rep||'')):''}</div></div><div class="cc-tags">${oc}${k.st&&k.st!=='new'?`<span class="tag">${esc(ST[k.st]||k.st)}</span>`:''}</div></div>
   <div class="cc-stats"><div><b>${fmt(k.total)}</b><span>ر.س في السلة</span></div><div><b>${(k.items||[]).reduce((a,x)=>a+(+x.q||1),0)}</b><span>قطعة</span></div><div><b>${k.outcome==='won'?esc(k.wonOrder||'✓'):k.p?'عنده جوال':'—'}</b><span>${k.outcome==='won'?'رقم الطلب':'التواصل'}</span></div></div>
   <div class="cart-items">${(k.items||[]).slice(0,6).map(x=>`<div>${/^https:\/\/cdn\.(salla\.sa|files\.salla\.network)\//.test(x.img||'')?`<img src="${esc(x.img)}" alt="" loading="lazy">`:'<span class="noimg"></span>'}<span>${esc(x.n)}${x.q>1?` ×${x.q}`:''}</span></div>`).join('')}${(k.items||[]).length>6?`<div class="sub">+${k.items.length-6} منتجات تانية</div>`:''}</div>
+  ${k.outcome==='open'&&(!k.st||k.st==='new')?(()=>{const r=cartDeadline(k)-Date.now();return `<div class="dl ${r<0?'bad':r<36e5?'warn':''}">${r<0?`⏰ متأخر ${fmtDur(r)} — كان لازم يتكلم خلال ${slaH()} ساعة من ترك السلة`:`⏰ لازم يتكلم خلال ${fmtDur(r)} (قبل ${new Date(cartDeadline(k)).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})})`}</div>`})():k.firstContact?`<div class="sub" style="margin-top:8px">اتكلم بعد ${fmtDur(Date.parse(k.firstContact)-Date.parse(k.created))} من ترك السلة${Date.parse(k.firstContact)>cartDeadline(k)?' — <b style="color:var(--red)">متأخر</b>':' — في المعاد ✓'}</div>`:''}
   ${k.ln?`<div class="cc-last">${esc(k.ln)}</div>`:''}
   <div class="cc-act noprint">${k.p?`<a class="btn wa" href="${cartWa(k,0)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(k.p)}">${PH_SVG} اتصال</a>`:''}${role==='rep'&&k.outcome==='open'&&k.p?`<button class="btn g" type="button" data-clog="${esc(k.id)}">سجّل التواصل</button>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
 }
