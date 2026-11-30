@@ -339,7 +339,7 @@ async function viewAdmin(){
     const ps=await getDocs(query(collection(db,'plans'),where('date','==',today)));
     const cs=await getDocs(query(collection(db,'contacts'),where('day','==',today)));
     const sold={};cs.docs.forEach(d=>{const x=d.data();if(x.st==='sold')sold[x.rep]=(sold[x.rep]||0)+1});
-    const P=Object.fromEntries(ps.docs.map(d=>[d.data().rep,d.data()]));
+    const P=Object.fromEntries(ps.docs.filter(d=>d.data().byRep).map(d=>[d.data().rep,d.data()]));
     const cnt=async q=>{try{return (await getCountFromServer(q)).data().count}catch(e){return '—'}};
     const stats=await Promise.all(reps.map(async([e])=>[await cnt(query(collection(db,'customers'),where('rep','==',e))),await cnt(query(collection(db,'customers'),where('rep','==',e),where('st','==','new')))]));
     $('aToday').innerHTML=reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh]=stats[i];return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div><div>عملاءه: ${typeof all==='number'?fmt(all):all} · اتواصل مع ${typeof all==='number'&&typeof fresh==='number'?fmt(all-fresh):'—'} · لسه ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
@@ -354,7 +354,7 @@ async function viewWatch(){
   $('app').innerHTML=`<div class="card"><div class="nm">متابعة الفريق — النهارده ${today}</div><div id="wT" class="sub">جاري التحميل…</div></div><div class="card"><div class="nm">آخر التواصل</div><div id="wF" class="sub">جاري التحميل…</div></div>`;
   try{
     const ps=await getDocs(query(collection(db,'plans'),where('date','==',today)));
-    const P=Object.fromEntries(ps.docs.map(d=>[d.data().rep,d.data()]));
+    const P=Object.fromEntries(ps.docs.filter(d=>d.data().byRep).map(d=>[d.data().rep,d.data()]));
     const rows=await fetchContacts(addDays(-6),today,'all');
     const cnt=async q=>{try{return (await getCountFromServer(q)).data().count}catch(e){return 0}};
     const lateFU=Object.fromEntries(await Promise.all(reps.map(async([e])=>[e,await cnt(query(collection(db,'customers'),where('rep','==',e),where('next','<',today)))])));
