@@ -225,15 +225,24 @@ function drawToday(){
   const lateS=new Set(plan.late||[]);const rank=c=>done.has(c.id)?3:lateS.has(c.id)?0:plan.due.includes(c.id)?1:2;
   const list=[...planCust].sort((a,b)=>rank(a)-rank(b));
   const dl=deadlineInfo(),left=n-d;
-  $('app').innerHTML=(viewAs?`<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b>${plan&&plan.preview?'<span class="sub">(معاينة: هو لسه مافتحش النهارده، القايمة هتتثبت أول ما يفتح)</span>':''}<button class="btn sp" id="backAdm" type="button">رجوع للإدارة</button><button class="btn" id="repRep" type="button">تقريره</button></div></div>`:'')+`<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${d} / ${n}</div></div><div class="sp sub">${plan.due.length} متابعة · ${n-plan.due.length} جديد</div></div><div class="prog"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>${d===n&&n?'<div class="tag ok">خلّصت مهام النهارده 👏</div>':`<div class="dl ${dl.over?'bad':dl.mins<90?'warn':''}">${dl.over?`⏰ الدوام خلص الساعة ${esc(dl.end)} — فاضل ${left} عميل ما اتكلموش وهيترحّلوا لبكرة كمتأخرين`:`⏰ الديدلاين: النهارده الساعة ${esc(dl.end)} — فاضل ${dl.txt} و${left} عميل`}</div>`}${lateS.size?`<div class="dl bad" style="margin-top:6px">${lateS.size} عميل متأخر من أيام فاتت — دول الأول</div>`:''}</div>`+
+  $('app').innerHTML=(viewAs?pvBar('today',plan&&plan.preview?'<span class="sub">(معاينة: هو لسه مافتحش النهارده، القايمة هتتثبت أول ما يفتح)</span>':''):'')+`<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${d} / ${n}</div></div><div class="sp sub">${plan.due.length} متابعة · ${n-plan.due.length} جديد</div></div><div class="prog"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>${d===n&&n?'<div class="tag ok">خلّصت مهام النهارده 👏</div>':`<div class="dl ${dl.over?'bad':dl.mins<90?'warn':''}">${dl.over?`⏰ الدوام خلص الساعة ${esc(dl.end)} — فاضل ${left} عميل ما اتكلموش وهيترحّلوا لبكرة كمتأخرين`:`⏰ الديدلاين: النهارده الساعة ${esc(dl.end)} — فاضل ${dl.txt} و${left} عميل`}</div>`}${lateS.size?`<div class="dl bad" style="margin-top:6px">${lateS.size} عميل متأخر من أيام فاتت — دول الأول</div>`:''}</div>`+
   (list.map(c=>custCard(c,done.has(c.id),plan.due.includes(c.id),lateS.has(c.id)?(plan.lateFrom||{})[c.id]:null)).join('')||'<div class="card center">مفيش عملاء متوزعين عليك لسه. كلّم الإدارة.</div>');
   bindCards();
   (async()=>{try{const em=viewAs||me.email.toLowerCase();const cs=await getDocs(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open')));const ks=cs.docs.map(d=>d.data());
     const todo=ks.filter(k=>!k.st||k.st==='new'||(k.next&&k.next<=ymd())),late=ks.filter(k=>((!k.st||k.st==='new')&&cartDeadline(k)<Date.now())||(k.st&&k.st!=='new'&&k.next&&k.next<ymd()));
     if(!todo.length)return;const el=document.createElement('div');el.className='card';el.innerHTML=`<div class="row"><div><div class="nm">🛒 سلات متروكة محتاجة تواصل: ${todo.length}</div><div class="sub">قيمتها ${fmt(todo.reduce((a,k)=>a+(+k.total||0),0))} ر.س</div></div>${viewAs?'':'<button class="btn g sp" type="button" id="goCarts">افتح السلات</button>'}</div>${late.length?`<div class="dl bad">${late.length} سلة متأخرة — ابدأ بيها</div>`:''}`;
     const first=$('app').querySelector('.card:not(.noprint)');if(first)first.after(el);else $('app').prepend(el);if($('goCarts'))$('goCarts').onclick=()=>{cartFilter='todo';go('carts')}}catch(e){}})();
-  if(viewAs){$('backAdm').onclick=()=>{viewAs=null;go('admin')};$('repRep').onclick=()=>{const r=viewAs;viewAs=null;tab='admin-report';viewReport(true,r)}}
+  if(viewAs)bindPv();
 }
+/* admin preview of one rep: tabs for today / carts / satisfaction / report */
+function pvBar(cur,extra){return `<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b>${extra||''}<button class="btn sp" id="backAdm" type="button">رجوع</button></div><div class="row" style="margin-top:8px">${[['today','مهام اليوم'],['carts','السلات'],['sat','رضا العملاء'],['rep','تقريره']].map(([k,v])=>`<button type="button" class="btn${cur===k?' p':''}" data-pv="${k}">${v}</button>`).join('')}</div></div>`}
+function bindPv(){$('backAdm').onclick=()=>{viewAs=null;go(role==='admin'?'admin':'watch')};
+  $('app').querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{const k=b.dataset.pv;scrollTo(0,0);if(k==='today')viewToday();else if(k==='carts')viewCarts();else if(k==='sat')viewSat();else{const r=viewAs;viewAs=null;tab='admin-report';viewReport(true,r)}})}
+/* rep filter chips for admin/viewer on carts & satisfaction */
+let repSel='';
+function repChips(list,key){const reps=Object.entries(team.reps||{});if(role==='rep'||viewAs||!reps.length)return '';
+  return `<div class="row noprint" style="margin-bottom:10px"><span class="sub">الموظف:</span>${[['','الكل'],...reps].map(([e,n])=>`<button type="button" class="btn${repSel===e?' p':''}" data-rs="${esc(e)}">${esc(n)} <span style="opacity:.75">${e?list.filter(x=>x.rep===e).length:list.length}</span></button>`).join('')}</div>`}
+const repOf=a=>{const r=viewAs||repSel;return r?a.filter(x=>x.rep===r):a};
 const WA_SVG='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>';
 const PH_SVG='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>';
 function agoTx(ls){if(!ls)return'ما اشترى';const d=Math.round((Date.now()-Date.parse(ls+'T00:00:00'))/864e5);return d<1?'النهارده':d<30?`من ${d} يوم`:d<365?`من ${Math.round(d/30)} شهر`:`من ${(d/365).toFixed(1)} سنة`}
@@ -453,25 +462,28 @@ function cartAge(iso){const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))
 async function viewCarts(){
   $('app').innerHTML='<div class="center">بنجيب السلات…</div>';
   const em=me.email.toLowerCase(),since=new Date(Date.now()-14*864e5).toISOString();
-  try{const q=role==='rep'?query(collection(db,'carts'),where('rep','==',em)):query(collection(db,'carts'),where('created','>=',since));
+  try{const q=role==='rep'||viewAs?query(collection(db,'carts'),where('rep','==',viewAs||em)):query(collection(db,'carts'),where('created','>=',since));
     const s=await getDocs(q);carts=s.docs.map(d=>({id:d.id,...d.data()})).filter(k=>k.created>=since).sort((a,b)=>b.created.localeCompare(a.created));drawCarts()}
   catch(e){$('app').innerHTML=`<div class="card">ما قدرنا نجيب السلات (${esc(e.code||e.message)}).</div>`}
 }
 function drawCarts(){
+  const all=carts,carts_=repOf(carts);{const carts=carts_;return drawCarts_(carts,all)}}
+function drawCarts_(carts,all){
   const today=ymd(),td=carts.filter(k=>k.created.slice(0,10)===today);
   const won=carts.filter(k=>k.outcome==='won'),open=carts.filter(k=>k.outcome==='open'),lost=carts.filter(k=>k.outcome==='lost');
   const sum=a=>a.reduce((x,k)=>x+(+k.total||0),0);
   const reps=Object.entries(team.reps||{});
-  const byRep=role!=='rep'&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>سلات</th><th>اتواصل</th><th>متأخرة</th><th>اشترى</th><th>قيمة المسترجع</th></tr>${reps.map(([e,n])=>{const m=carts.filter(k=>k.rep===e),w=m.filter(k=>k.outcome==='won');return `<tr><td>${esc(n)}</td><td>${m.length}</td><td>${m.filter(k=>k.st&&k.st!=='new').length}</td><td style="color:var(--red);font-weight:600">${m.filter(k=>k.outcome==='open'&&(!k.st||k.st==='new')&&cartDeadline(k)<Date.now()).length}</td><td>${w.length}</td><td>${fmt(sum(w))} ر.س</td></tr>`}).join('')}</table>`:'';
+  const byRep=role!=='rep'&&!viewAs&&!repSel&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>سلات</th><th>اتواصل</th><th>متأخرة</th><th>اشترى</th><th>قيمة المسترجع</th></tr>${reps.map(([e,n])=>{const m=carts.filter(k=>k.rep===e),w=m.filter(k=>k.outcome==='won');return `<tr><td>${esc(n)}</td><td>${m.length}</td><td>${m.filter(k=>k.st&&k.st!=='new').length}</td><td style="color:var(--red);font-weight:600">${m.filter(k=>k.outcome==='open'&&(!k.st||k.st==='new')&&cartDeadline(k)<Date.now()).length}</td><td>${w.length}</td><td>${fmt(sum(w))} ر.س</td></tr>`}).join('')}</table>`:'';
   const list=carts.filter(k=>cartFilter==='all'||k.outcome===cartFilter||(cartFilter==='todo'&&k.outcome==='open'&&(!k.st||k.st==='new'||(k.next&&k.next<=ymd()))));
   const cdl=k=>(!k.st||k.st==='new')?cartDeadline(k):Date.parse((k.next||'2999-01-01')+'T'+(team.shiftEnd||'17:00'));
   if(cartFilter==='todo')list.sort((a,b)=>cdl(a)-cdl(b));
   const lateCarts=open.filter(k=>((!k.st||k.st==='new')&&cartDeadline(k)<Date.now())||(k.st&&k.st!=='new'&&k.next&&k.next<ymd())).length;
-  $('app').innerHTML=`<div class="card"><div class="row"><div><div class="sub">السلات المتروكة · آخر 14 يوم${role==='rep'?' — سلاتك':''}</div><div class="big">${fmt(sum(open))} ر.س</div><div class="sub">قيمة السلات المفتوحة دلوقتي (${open.length} سلة)</div></div><div class="sp" style="text-align:end"><div class="tag ok">اشترى ${won.length} · ${fmt(sum(won))} ر.س</div><div class="sub" style="margin-top:4px">النهارده: ${td.length} سلة جديدة</div></div></div>
+  $('app').innerHTML=(viewAs?pvBar('carts'):repChips(all,'carts'))+`<div class="card"><div class="row"><div><div class="sub">السلات المتروكة · آخر 14 يوم${role==='rep'?' — سلاتك':viewAs||repSel?' — '+esc(repName(viewAs||repSel)):''}</div><div class="big">${fmt(sum(open))} ر.س</div><div class="sub">قيمة السلات المفتوحة دلوقتي (${open.length} سلة)</div></div><div class="sp" style="text-align:end"><div class="tag ok">اشترى ${won.length} · ${fmt(sum(won))} ر.س</div><div class="sub" style="margin-top:4px">النهارده: ${td.length} سلة جديدة</div></div></div>
    <div class="prog"><i style="width:${carts.length?Math.round(100*won.length/carts.length):0}%"></i></div><div class="sub">نسبة الاسترجاع ${carts.length?Math.round(100*won.length/carts.length):0}%</div>${lateCarts?`<div class="dl bad">${lateCarts} سلة متأخرة (عدّى عليها ${slaH()} ساعة من غير تواصل، أو معاد متابعتها فات)</div>`:''}${byRep}</div>
    <div class="row noprint" style="margin-bottom:10px">${[['todo','محتاجة تواصل'],['open','مفتوحة'],['won','اشترى ✓'],['lost','ما اشترى'],['all','الكل']].map(([k,v])=>`<button type="button" class="btn${cartFilter===k?' p':''}" data-cf="${k}">${v} <span class="sub" style="color:inherit;opacity:.75">${k==='all'?carts.length:k==='todo'?open.filter(x=>!x.st||x.st==='new'||(x.next&&x.next<=ymd())).length:carts.filter(x=>x.outcome===k).length}</span></button>`).join('')}</div>`+
    (list.map(cartCard).join('')||'<div class="card center">مفيش سلات هنا. السلات الجديدة بتنزل لوحدها كذا مرة في اليوم.</div>');
   $('app').querySelectorAll('[data-cf]').forEach(b=>b.onclick=()=>{cartFilter=b.dataset.cf;drawCarts()});
+  $('app').querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>{repSel=b.dataset.rs;drawCarts()});if(viewAs)bindPv();
   $('app').querySelectorAll('[data-clog]').forEach(b=>b.onclick=()=>{const k=carts.find(x=>x.id===b.dataset.clog);logDialog({id:k.p,n:k.n,c:k.c},k)});
   $('app').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm));
 }
@@ -516,21 +528,23 @@ function satWa(f,i){const t=SAT_TPL[i||0];return `https://wa.me/${f.p}?text=${en
 const stars=r=>'★'.repeat(r||0)+'☆'.repeat(5-(r||0));
 async function viewSat(){
   $('app').innerHTML='<div class="center">جاري التحميل…</div>';
-  try{const since=addDays(-60);const q=role==='rep'?query(collection(db,'followups'),where('rep','==',me.email.toLowerCase())):query(collection(db,'followups'),where('due','>=',since));
+  try{const since=addDays(-60);const q=role==='rep'||viewAs?query(collection(db,'followups'),where('rep','==',viewAs||me.email.toLowerCase())):query(collection(db,'followups'),where('due','>=',since));
     fus=(await getDocs(q)).docs.map(d=>({id:d.id,...d.data()})).filter(f=>f.due>=since);drawSat()}
   catch(e){$('app').innerHTML=`<div class="card">ما قدرنا نجيب المتابعات (${esc(e.code||e.message)}).</div>`}
 }
-function drawSat(){
+function drawSat(){const all=fus;{const fus=repOf(all);return drawSat_(fus,all)}}
+function drawSat_(fus,all){
   const today=ymd(),done=fus.filter(f=>f.status==='done'&&f.rating),avg=done.length?done.reduce((a,f)=>a+f.rating,0)/done.length:0;
   const happy=done.filter(f=>f.rating>=4).length,comp=fus.filter(f=>f.complaint&&f.complaintStatus!=='closed');
   const due=fus.filter(f=>f.status==='open'&&f.due<=today).sort((a,b)=>a.due.localeCompare(b.due)),soon=fus.filter(f=>f.status==='open'&&f.due>today);
   const reps=Object.entries(team.reps||{});
-  const byRep=role!=='rep'&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>مستحقة</th><th>متأخرة</th><th>اتعملت</th><th>متوسط التقييم</th></tr>${reps.map(([e,n])=>{const m=fus.filter(f=>f.rep===e),d=m.filter(f=>f.status==='done'&&f.rating);return `<tr><td>${esc(n)}</td><td>${m.filter(f=>f.status==='open'&&f.due<=today).length}</td><td style="color:var(--red)">${m.filter(f=>f.status==='open'&&f.due<today).length}</td><td>${m.filter(f=>f.status!=='open').length}</td><td>${d.length?(d.reduce((a,f)=>a+f.rating,0)/d.length).toFixed(1)+' ★':'—'}</td></tr>`}).join('')}</table>`:'';
+  const byRep=role!=='rep'&&!viewAs&&!repSel&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>مستحقة</th><th>متأخرة</th><th>اتعملت</th><th>متوسط التقييم</th></tr>${reps.map(([e,n])=>{const m=fus.filter(f=>f.rep===e),d=m.filter(f=>f.status==='done'&&f.rating);return `<tr><td>${esc(n)}</td><td>${m.filter(f=>f.status==='open'&&f.due<=today).length}</td><td style="color:var(--red)">${m.filter(f=>f.status==='open'&&f.due<today).length}</td><td>${m.filter(f=>f.status!=='open').length}</td><td>${d.length?(d.reduce((a,f)=>a+f.rating,0)/d.length).toFixed(1)+' ★':'—'}</td></tr>`}).join('')}</table>`:'';
   const lists={due,soon,done:fus.filter(f=>f.status!=='open').sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||'')),comp};
-  $('app').innerHTML=`<div class="card"><div class="row"><div><div class="sub">رضا العملاء · آخر 60 يوم</div><div class="big">${avg?avg.toFixed(1):'—'} <span style="color:var(--gold)">★</span></div><div class="sub">${done.length} تقييم · ${done.length?Math.round(100*happy/done.length):0}% راضيين (4–5 نجوم)</div></div><div class="sp" style="text-align:end">${comp.length?`<div class="tag due">${comp.length} شكوى مفتوحة</div>`:'<div class="tag ok">مفيش شكاوى مفتوحة</div>'}<div class="sub" style="margin-top:4px">مستحقة النهارده: ${due.length}</div></div></div>${byRep}</div>
+  $('app').innerHTML=(viewAs?pvBar('sat'):repChips(all,'sat'))+`<div class="card"><div class="row"><div><div class="sub">رضا العملاء · آخر 60 يوم${viewAs||repSel?' — '+esc(repName(viewAs||repSel)):''}</div><div class="big">${avg?avg.toFixed(1):'—'} <span style="color:var(--gold)">★</span></div><div class="sub">${done.length} تقييم · ${done.length?Math.round(100*happy/done.length):0}% راضيين (4–5 نجوم)</div></div><div class="sp" style="text-align:end">${comp.length?`<div class="tag due">${comp.length} شكوى مفتوحة</div>`:'<div class="tag ok">مفيش شكاوى مفتوحة</div>'}<div class="sub" style="margin-top:4px">مستحقة النهارده: ${due.length}</div></div></div>${byRep}</div>
   <div class="row noprint" style="margin-bottom:10px">${[['due','مستحقة'],['soon','الجاية'],['done','اتعملت'],['comp','الشكاوى']].map(([k,v])=>`<button type="button" class="btn${satFilter===k?' p':''}" data-sf="${k}">${v} <span style="opacity:.75">${lists[k].length}</span></button>`).join('')}</div>`+
   (lists[satFilter].map(satCard).join('')||'<div class="card center">مفيش حاجة هنا.</div>');
   $('app').querySelectorAll('[data-sf]').forEach(b=>b.onclick=()=>{satFilter=b.dataset.sf;drawSat()});
+  $('app').querySelectorAll('[data-rs]').forEach(b=>b.onclick=()=>{repSel=b.dataset.rs;drawSat()});if(viewAs)bindPv();
   $('app').querySelectorAll('[data-slog]').forEach(b=>b.onclick=()=>satDialog(fus.find(f=>f.id===b.dataset.slog)));
   $('app').querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closeComplaint(fus.find(f=>f.id===b.dataset.close)));
   $('app').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm));
