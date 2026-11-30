@@ -141,14 +141,16 @@ function bootstrap(){
 const myName=()=>{const em=me.email.toLowerCase();return (team.reps||{})[em]||(team.viewers||{})[em]||(team.adminNames||{})[em]||me.displayName||em};
 const repName=em=>(team.reps||{})[em]||(team.adminNames||{})[em]||em;
 /* pacing on the shared number: one new WhatsApp message every N minutes across the whole team */
-let paceAt=0,paceBy='',paceP='',paceSub=null;
+let paceAt=0,paceBy='',paceP='',paceDay='',paceN=0,paceSub=null;
 const gapMs=()=>Math.max(0,+(team&&team.waGap!=null?team.waGap:3))*6e4;
-function startPace(){if(paceSub||!team||role==='viewer')return;try{paceSub=onSnapshot(doc(db,'pace','wa'),s=>{if(s.exists()){paceAt=+s.data().at||0;paceBy=s.data().by||'';paceP=s.data().p||''}},()=>{})}catch(e){}}
+function startPace(){if(paceSub||!team||role==='viewer')return;try{paceSub=onSnapshot(doc(db,'pace','wa'),s=>{if(s.exists()){paceAt=+s.data().at||0;paceBy=s.data().by||'';paceP=s.data().p||'';paceDay=s.data().day||'';paceN=+s.data().n||0}},()=>{})}catch(e){}}
 document.addEventListener('click',e=>{const a=e.target.closest('a.wa');if(!a||a.dataset.free||!me||role==='viewer')return;
   const ph=(a.href.match(/wa\.me\/(\d+)/)||[])[1]||'';if(ph&&ph===paceP)return;
+  const cap=+(team.waDaily||25),used=paceDay===ymd()?paceN:0;
+  if(used>=cap){e.preventDefault();e.stopPropagation();toast(`وصلنا الحد اليومي للرقم (${cap} محادثة جديدة) — كمّلوا بكرة. الرد على اللي بيكلمونا مسموح عادي.`);return}
   const left=paceAt+gapMs()-Date.now();
   if(left>0){e.preventDefault();e.stopPropagation();const m=Math.floor(left/6e4),sec=Math.ceil(left%6e4/1e3);toast(`استنى ${m?m+' دقيقة و':''}${sec} ثانية قبل الرسالة الجاية — ${paceBy&&paceBy!==myName()?paceBy+' لسه باعت':'حماية للرقم من الحظر'}`);return}
-  paceAt=Date.now();paceP=ph;setDoc(doc(db,'pace','wa'),{at:paceAt,by:myName(),p:ph}).catch(()=>{})},true);
+  paceAt=Date.now();paceP=ph;paceN=used+1;paceDay=ymd();setDoc(doc(db,'pace','wa'),{at:paceAt,by:myName(),p:ph,day:paceDay,n:paceN});if(cap-paceN<=5)setTimeout(()=>toast(`فاضل ${cap-paceN} محادثة جديدة النهارده على الرقم`),400).catch(()=>{})},true);
 /* every message carries the sender's name, so a reply on the shared number shows who to route it to */
 const sig=t=>t.includes(myName())?t:t+`\n— ${myName()} | أرض الأجداد`;
 /* anti-spam: each customer gets a different template + greeting, chosen by their number */
