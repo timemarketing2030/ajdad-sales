@@ -80,7 +80,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 </style>
 </head>
 <body>
-<header><div class="row"><div><h1>مبيعات أرض الأجداد</h1><div class="who" id="who"></div></div><button class="btn sp noprint hide" id="bioBtn" type="button" style="background:#4a3020;color:#fff;border-color:#6b4a33;min-height:38px">🔒 البصمة</button><button class="btn noprint hide" id="outBtn" type="button" style="background:#4a3020;color:#fff;border-color:#6b4a33;min-height:38px">خروج</button></div></header>
+<header><div class="row"><div><h1>مبيعات أرض الأجداد</h1><div class="who" id="who"></div></div><button class="btn sp noprint hide" id="instBtn" type="button" style="background:#b8862f;color:#fff;border-color:#b8862f;min-height:38px">📲 ثبّت التطبيق</button><button class="btn noprint hide" id="bioBtn" type="button" style="background:#4a3020;color:#fff;border-color:#6b4a33;min-height:38px">🔒 البصمة</button><button class="btn noprint hide" id="outBtn" type="button" style="background:#4a3020;color:#fff;border-color:#6b4a33;min-height:38px">خروج</button></div></header>
 <main id="app"><div class="center">جاري التحميل…</div></main>
 <nav id="nav" class="hide noprint"></nav>
 
@@ -721,6 +721,16 @@ async function importCustomers(){
   $('aImp').disabled=false;
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* install button: Android/desktop use the browser prompt, iPhone gets the Share → Add to Home Screen steps */
+{let dp=null;const ib=document.getElementById('instBtn');const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+ if(!standalone){ib.classList.remove('hide');
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e});
+  addEventListener('appinstalled',()=>ib.classList.add('hide'));
+  ib.onclick=async()=>{if(dp){dp.prompt();const r=await dp.userChoice;if(r.outcome==='accepted')ib.classList.add('hide');dp=null;return}
+   const m=ios?'على الآيفون: افتح اللينك من Safari ← زرار المشاركة (المربع اللي فيه سهم) ← «إضافة إلى الشاشة الرئيسية» ← إضافة.'
+    :'من قايمة المتصفح (⋮ فوق) اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». لو مش ظاهرة، افتح اللينك من Chrome.';
+   const d=document.getElementById('dlg'),b=document.getElementById('dlgBody');if(d&&b){b.innerHTML=`<div class="row"><b>تثبيت التطبيق</b><button class="btn sp" value="x" type="submit">تمام</button></div><p style="line-height:1.9;margin-top:10px">${m}</p>`;d.showModal()}else alert(m)}}}
 </script>
 </body>
 </html>
