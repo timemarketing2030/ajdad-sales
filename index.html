@@ -156,17 +156,17 @@ let viewAs=null;
 async function loadPlan(){
   const em=viewAs||me.email.toLowerCase(),today=ymd();
   const q=await getDocs(query(collection(db,'plans'),where('rep','==',em),where('date','==',today)));
-  if(!q.empty){plan={id:q.docs[0].id,...q.docs[0].data()};return}
+  if(!q.empty&&(q.docs[0].data().byRep||viewAs)){plan={id:q.docs[0].id,...q.docs[0].data()};return}
   const quota=+team.quota||30;
   const due=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('next','<=',today),orderBy('next'),limit(quota*2)));
   const dueIds=due.docs.filter(d=>d.data().next&&!['sold','notint','wrong','dnc'].includes(d.data().st)).map(d=>d.id);
   let fresh=[];const need=Math.max(0,quota-dueIds.length);
   if(need){const f=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('st','==','new'),orderBy('prio'),limit(need)));fresh=f.docs.map(d=>d.id)}
-  let late=[];try{const ps=await getDocs(query(collection(db,'plans'),where('rep','==',em)));const prev=ps.docs.map(d=>d.data()).filter(x=>x.date<today).sort((a,b)=>b.date.localeCompare(a.date))[0];
+  let late=[];try{const ps=await getDocs(query(collection(db,'plans'),where('rep','==',em)));const prev=ps.docs.map(d=>d.data()).filter(x=>x.date<today&&x.byRep).sort((a,b)=>b.date.localeCompare(a.date))[0];
     if(prev){const dn=new Set(prev.done||[]);late=(prev.ids||[]).filter(x=>!dn.has(x)&&!dueIds.includes(x));late=late.map(x=>[x,(prev.lateFrom||{})[x]||prev.date]);}}catch(e){}
   const lateIds=late.map(x=>x[0]),lateFrom=Object.fromEntries(late);
   fresh=fresh.filter(x=>!lateIds.includes(x)).slice(0,Math.max(0,need-lateIds.length));
-  const id=`${em}__${today}`;plan={rep:em,date:today,ids:[...lateIds,...dueIds,...fresh],due:dueIds,late:lateIds,lateFrom,done:[]};
+  const id=`${em}__${today}`;plan={rep:em,date:today,ids:[...lateIds,...dueIds,...fresh],due:dueIds,late:lateIds,lateFrom,done:[],byRep:!viewAs};
   if(viewAs){plan.id=null;plan.preview=true;return}
   await setDoc(doc(db,'plans',id),plan);plan.id=id;
 }
