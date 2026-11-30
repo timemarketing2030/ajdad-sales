@@ -293,7 +293,7 @@ function logDialog(c,cart){
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       if(cart)b.update(doc(db,'carts',cart.id),{st,next:next||'',lc:ymd(),ln:note.slice(0,120),...(cart.firstContact?{}:{firstContact:new Date().toISOString()}),...(st==='sold'?{repOrder:ord}:{})});
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
-      if(st==='sold')b.set(doc(db,'followups','o'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,order:ord,value:val,orderAt:ymd(),due:addDays(7),type:'sat',status:'open',tries:0,src:'rep'});
+      if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,order:ord,value:val,orderAt:ymd(),due:addDays(7),type:'sat',status:'open',tries:0,src:'rep'});
       if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
       await b.commit();
       if(cart){Object.assign(cart,{st,next:next||'',ln:note,firstContact:cart.firstContact||new Date().toISOString()});$('dlg').close();toast('اتسجل ✓');drawCarts();return}
@@ -592,7 +592,7 @@ window.__upsertOrders=async(list)=>{
     else{rp=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rp]++;
       b.set(ref,{n:o.n||'—',c:o.c||'',e:o.e||'',o:1,s:Math.round(+o.total||0),x:0,ls:o.date,pr:(o.items||[]).slice(0,4).join('، '),cat:'',vip:false,seg:'عميل جديد',prio:9e6+created,rep:rp,st:'recent',next:addDays(45,new Date(o.date+'T00:00:00')),lc:'',ln:'',lastOrder:String(o.ref)});created++}
     if(++n>=400)await flush();
-    if(o.delivered!==false&&reps.includes(rp)){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);if(!fx.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:rp,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:addDays(7,new Date(o.date+'T00:00:00'))<ymd()?ymd():addDays(7,new Date(o.date+'T00:00:00')),type:'sat',status:'open',tries:0,src:'store'});fu++;if(++n>=400)await flush()}}
+    if(o.delivered!==false&&reps.includes(rp)){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);const fr=await getDoc(doc(db,'followups','r'+o.ref));if(!fx.exists()&&!fr.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:rp,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:addDays(7,new Date(o.date+'T00:00:00'))<ymd()?ymd():addDays(7,new Date(o.date+'T00:00:00')),type:'sat',status:'open',tries:0,src:'store'});fu++;if(++n>=400)await flush()}}
   }
   await flush();return {updated:upd,created,followups:fu};
 };
