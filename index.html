@@ -131,7 +131,7 @@ onAuthStateChanged(auth,async u=>{
   role=(team.admins||[]).includes(em)?'admin':(team.reps||{})[em]?'rep':(team.viewers||{})[em]?'viewer':null;
   if(!role)return denied();
   $('who').textContent=`${myName()} · ${role==='admin'?'مدير':role==='viewer'?'متابعة':'مبيعات'}`;
-  startPace();buildNav();go(role==='admin'?'admin':role==='viewer'?'watch':'today');
+  startPace();startPend();buildNav();go(role==='admin'?'admin':role==='viewer'?'watch':'today');
 });
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
 function bootstrap(){
@@ -144,13 +144,28 @@ const repName=em=>(team.reps||{})[em]||(team.adminNames||{})[em]||em;
 let paceAt=0,paceBy='',paceP='',paceDay='',paceN=0,paceSub=null;
 const gapMs=()=>Math.max(0,+(team&&team.waGap!=null?team.waGap:3))*6e4;
 function startPace(){if(paceSub||!team||role==='viewer')return;try{paceSub=onSnapshot(doc(db,'pace','wa'),s=>{if(s.exists()){paceAt=+s.data().at||0;paceBy=s.data().by||'';paceP=s.data().p||'';paceDay=s.data().day||'';paceN=+s.data().n||0}},()=>{})}catch(e){}}
+/* until the team gets used to logging: every WhatsApp opened from the app is recorded as "sent",
+   and a rep can't open a new customer while earlier sends are still unlogged */
+let pend=[],pendSub=null;const strict=()=>team&&team.strictLog!==false;
+function startPend(){if(pendSub||role!=='rep')return;if(!document.getElementById('pendBar')){const d=document.createElement('div');d.id='pendBar';d.className='noprint';$('app').before(d)}try{pendSub=onSnapshot(query(collection(db,'sends'),where('rep','==',me.email.toLowerCase()),where('logged','==',false)),s=>{pend=s.docs.map(d=>({id:d.id,...d.data()}));const el=document.getElementById('pendBar');if(el)drawPend(el)},()=>{})}catch(e){}}
+function trackSend(a,ph){if(role!=='rep'||!ph||pend.some(x=>x.p===ph))return;const k=a.dataset.k||'cust',r={rep:me.email.toLowerCase(),repName:myName(),p:ph,n:a.dataset.n||'',k,ref:a.dataset.ref||'',at:new Date().toISOString(),day:ymd(),logged:false};pend.push(r);addDoc(collection(db,'sends'),r).catch(()=>{})}
+async function markLogged(p){if(role!=='rep')return;const L=pend.filter(x=>x.p===p&&x.id);pend=pend.filter(x=>x.p!==p);for(const x of L){try{await updateDoc(doc(db,'sends',x.id),{logged:true,loggedAt:new Date().toISOString()})}catch(e){}}}
+function drawPend(el){if(!pend.length){el.innerHTML='';return}
+  el.innerHTML=`<div class="card" style="border-color:var(--red)"><div class="nm">✍️ بعتّ لـ ${pend.length} ولسه ما سجّلتش</div><div class="sub">سجّل اللي حصل الأول — مش هتقدر تفتح واتساب لعميل جديد غير لما تخلّصهم.</div>${pend.map(x=>`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(x.n||x.p)}</b><div class="sub">${x.k==='cart'?'سلة متروكة':x.k==='sat'?'رضا العملاء':'عميل'} · اتبعت ${esc(new Date(x.at).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}))}</div></div><button class="btn g" type="button" data-plog="${esc(x.p)}">سجّل</button></div>`).join('')}</div>`;
+  el.querySelectorAll('[data-plog]').forEach(b=>b.onclick=async()=>{const x=pend.find(y=>y.p===b.dataset.plog);if(!x)return;
+    try{if(x.k==='cart'&&x.ref){const s=await getDoc(doc(db,'carts',x.ref));if(s.exists()){const k={id:s.id,...s.data()};return logDialog({id:k.p,n:k.n,c:k.c},k)}}
+      if(x.k==='sat'&&x.ref){const s=await getDoc(doc(db,'followups',x.ref));if(s.exists())return satDialog({id:s.id,...s.data()})}
+      const s=await getDoc(doc(db,'customers',x.p));if(s.exists()){const c={id:s.id,...s.data()};cache[c.id]=c;return logDialog(c)}
+      toast('مش لاقيين العميل ده')}catch(e){toast('ما قدرنا نفتحه')}})}
 document.addEventListener('click',e=>{const a=e.target.closest('a.wa');if(!a||a.dataset.free||!me||role==='viewer')return;
-  const ph=(a.href.match(/wa\.me\/(\d+)/)||[])[1]||'';if(ph&&ph===paceP)return;
+  const ph=(a.href.match(/wa\.me\/(\d+)/)||[])[1]||'';
+  if(role==='rep'&&strict()){const other=pend.filter(x=>x.p!==ph);if(other.length>=1){e.preventDefault();e.stopPropagation();toast(`سجّل الأول اللي حصل مع ${other[0].n||other[0].p}${other.length>1?` و${other.length-1} غيره`:''} — بعدها تقدر تبعت للي بعده`);const el=document.getElementById('pendBar');if(el){drawPend(el);el.scrollIntoView({behavior:'smooth'})}return}}
+  if(ph&&ph===paceP){trackSend(a,ph);return}
   const cap=+(team.waDaily||25),used=paceDay===ymd()?paceN:0;
   if(used>=cap){e.preventDefault();e.stopPropagation();toast(`وصلنا الحد اليومي للرقم (${cap} محادثة جديدة) — كمّلوا بكرة. الرد على اللي بيكلمونا مسموح عادي.`);return}
   const left=paceAt+gapMs()-Date.now();
   if(left>0){e.preventDefault();e.stopPropagation();const m=Math.floor(left/6e4),sec=Math.ceil(left%6e4/1e3);toast(`استنى ${m?m+' دقيقة و':''}${sec} ثانية قبل الرسالة الجاية — ${paceBy&&paceBy!==myName()?paceBy+' لسه باعت':'حماية للرقم من الحظر'}`);return}
-  paceAt=Date.now();paceP=ph;paceN=used+1;paceDay=ymd();setDoc(doc(db,'pace','wa'),{at:paceAt,by:myName(),p:ph,day:paceDay,n:paceN});if(cap-paceN<=5)setTimeout(()=>toast(`فاضل ${cap-paceN} محادثة جديدة النهارده على الرقم`),400).catch(()=>{})},true);
+  trackSend(a,ph);paceAt=Date.now();paceP=ph;paceN=used+1;paceDay=ymd();setDoc(doc(db,'pace','wa'),{at:paceAt,by:myName(),p:ph,day:paceDay,n:paceN});if(cap-paceN<=5)setTimeout(()=>toast(`فاضل ${cap-paceN} محادثة جديدة النهارده على الرقم`),400).catch(()=>{})},true);
 /* every message carries the sender's name, so a reply on the shared number shows who to route it to */
 const sig=t=>t.includes(myName())?t:t+`\n— ${myName()} | أرض الأجداد`;
 /* anti-spam: each customer gets a different template + greeting, chosen by their number */
@@ -230,10 +245,12 @@ async function loadPlan(){
     const yr=addDays(-365),ok=f.docs.filter(d=>!recent(d.data()));
     fresh=[...ok.filter(d=>(d.data().ls||'')>=yr),...ok.filter(d=>(d.data().ls||'')<yr)].map(d=>d.id).slice(0,need)}
   let late=[];try{const ps=await getDocs(query(collection(db,'plans'),where('rep','==',em)));const prev=ps.docs.map(d=>d.data()).filter(x=>x.date<today&&x.byRep).sort((a,b)=>b.date.localeCompare(a.date))[0];
-    if(prev){const dn=new Set(prev.done||[]);late=(prev.ids||[]).filter(x=>!dn.has(x)&&!dueIds.includes(x));late=late.map(x=>[x,(prev.lateFrom||{})[x]||prev.date]);}}catch(e){}
+    if(prev){const dn=new Set(prev.done||[]);late=[...(prev.ids||[]),...(prev.queue||[])].filter(x=>!dn.has(x)&&!dueIds.includes(x));late=[...new Set(late)];late=late.map(x=>[x,(prev.lateFrom||{})[x]||prev.date]);}}catch(e){}
   const lateIds=late.map(x=>x[0]),lateFrom=Object.fromEntries(late);
   fresh=fresh.filter(x=>!lateIds.includes(x)).slice(0,Math.max(0,need-lateIds.length));
-  const id=`${em}__${today}`;plan={rep:em,date:today,ids:[...lateIds,...dueIds,...fresh],due:dueIds,late:lateIds,lateFrom,done:[],byRep:!viewAs};
+  /* the day never goes over the quota: whatever doesn't fit waits in a queue and comes first tomorrow */
+  const all=[...lateIds,...dueIds,...fresh],cap=Math.max(5,quota-busy),ids=all.slice(0,cap),queue=all.slice(cap);
+  const id=`${em}__${today}`;plan={rep:em,date:today,ids,queue,due:dueIds.filter(x=>ids.includes(x)),late:lateIds.filter(x=>ids.includes(x)),lateFrom,done:[],byRep:!viewAs};
   if(viewAs){plan.id=null;plan.preview=true;return}
   await setDoc(doc(db,'plans',id),plan);plan.id=id;
 }
@@ -285,7 +302,7 @@ function custCard(c,isDone,isDue,lateFrom){
   ${c.seg?`<div class="cc-seg">${esc(c.seg)}</div>`:''}
   ${prods.length?`<div class="cc-prods">${prods.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`:''}
   ${c.st&&c.st!=='new'?`<div class="cc-last">آخر حالة: <b>${esc(ST[c.st]||c.st)}</b>${c.ln?' — '+esc(c.ln):''}</div>`:''}
-  <div class="cc-act noprint"><a class="btn wa" data-act="wa" href="${waUrl(c)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(c.id)}">${PH_SVG} اتصال</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}${c.st&&c.st!=='new'?`<button class="btn" type="button" data-hist="${esc(c.id)}" data-nm="${esc(c.n)}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div>
+  <div class="cc-act noprint"><a class="btn wa" data-act="wa" data-k="cust" data-n="${esc(c.n||'')}" href="${waUrl(c)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(c.id)}">${PH_SVG} اتصال</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}${c.st&&c.st!=='new'?`<button class="btn" type="button" data-hist="${esc(c.id)}" data-nm="${esc(c.n)}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div>
   </article>`;
 }
 function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]));$('app').querySelectorAll('.cc [data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm))}
@@ -299,7 +316,7 @@ function logDialog(c,cart){
   const wa=i=>cart?cartWa(cart,i):waUrl(c,i);
   $('dlgBody').innerHTML=`<div class="row"><div><div class="nm">${esc(c.n)}</div><div class="sub" dir="ltr" style="text-align:end">+${esc(c.id)}${c.e?' · '+esc(c.e):''}</div></div><button class="btn sp" value="x" type="submit">إغلاق</button></div>
   <label class="f">رسالة الواتساب<select id="lTpl">${tpls.map((t,i)=>`<option value="${i}">${esc(t.n)}</option>`).join('')}</select></label>
-  <div class="row" style="margin-top:8px"><a class="btn wa" id="lWa" href="${wa()}" target="_blank" rel="noopener">فتح واتساب</a></div>
+  <div class="row" style="margin-top:8px"><a class="btn wa" id="lWa" data-k="${cart?'cart':'cust'}" data-ref="${cart?esc(cart.id):''}" data-n="${esc(c.n||'')}" href="${wa()}" target="_blank" rel="noopener">فتح واتساب</a></div>
   <label class="f">النتيجة<select id="lSt">${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
   <div id="lOrdW" class="row"><label class="f" style="flex:1">رقم الطلب في سلة (إجباري)<input id="lOrd" inputmode="numeric" placeholder="302799589"></label><label class="f" style="flex:1">قيمة الطلب ر.س (إجباري)<input id="lVal" inputmode="decimal" placeholder="250"></label></div>
   <label class="f">موعد المتابعة الجاي<input id="lNext" type="date"></label>
@@ -334,7 +351,7 @@ function logDialog(c,cart){
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
       if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
       if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
-      await b.commit();
+      await b.commit();markLogged(c.id);
       if(cart){Object.assign(cart,{st,next:next||'',ln:note,firstContact:cart.firstContact||new Date().toISOString()});$('dlg').close();toast('اتسجل ✓');drawCarts();return}
       Object.assign(c,{st,next,ln:note});$('dlg').close();toast('اتسجل ✓');if(tab==='today')drawToday();
     }catch(e){$('lSave').disabled=false;$('lMsg').textContent='ما اتحفظش: '+(e.code||e.message)}
@@ -461,8 +478,9 @@ async function viewAdmin(){
     const P=Object.fromEntries(ps.docs.filter(d=>d.data().byRep).map(d=>[d.data().rep,d.data()]));
     const cnt=async q=>{try{return (await getCountFromServer(q)).data().count}catch(e){return '—'}};
     const stats=await Promise.all(reps.map(async([e])=>[await cnt(query(collection(db,'customers'),where('rep','==',e))),await cnt(query(collection(db,'customers'),where('rep','==',e),where('st','==','new'))),await cnt(query(collection(db,'contacts'),where('rep','==',e)))]));
+    const sn={};try{(await getDocs(query(collection(db,'sends'),where('day','==',today)))).docs.forEach(d=>{const x=d.data();const t=sn[x.rep]=sn[x.rep]||{n:0,open:0};t.n++;if(!x.logged)t.open++})}catch(e){}
     const tdy={};cs.docs.forEach(d=>{const x=d.data();const t=tdy[x.rep]=tdy[x.rep]||{n:0,cart:0,sat:0};t.n++;if(x.cart)t.cart++;if(x.followup)t.sat++});
-    $('aToday').innerHTML=reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · سجّل ${td.n} تواصل${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div><div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
+    $('aToday').innerHTML=reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} من غير تسجيل</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div><div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
     $('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{viewAs=b.dataset.as;tab='today';viewToday();scrollTo(0,0)});
     $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
@@ -561,7 +579,7 @@ function cartCard(k){
   ${k.outcome==='open'&&k.st&&k.st!=='new'&&k.next?`<div class="dl ${k.next<ymd()?'bad':k.next===ymd()?'warn':''}">${k.next<ymd()?`⏰ معاد المتابعة كان ${esc(k.next)} — متأخر ${daysSince(k.next)} يوم`:k.next===ymd()?`⏰ متابعة النهارده قبل الساعة ${esc(deadlineInfo().end)}`:`⏰ المتابعة الجاية ${esc(k.next)}`}</div>`:''}
   ${k.outcome==='open'&&(!k.st||k.st==='new')?(()=>{const r=cartDeadline(k)-Date.now();return `<div class="dl ${r<0?'bad':r<36e5?'warn':''}">${r<0?`⏰ متأخر ${fmtDur(r)} — كان لازم يتكلم خلال ${slaH()} ساعة من ترك السلة`:`⏰ لازم يتكلم خلال ${fmtDur(r)} (قبل ${new Date(cartDeadline(k)).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})})`}</div>`})():k.firstContact?`<div class="sub" style="margin-top:8px">اتكلم بعد ${fmtDur(Date.parse(k.firstContact)-Date.parse(k.created))} من ترك السلة${Date.parse(k.firstContact)>cartDeadline(k)?' — <b style="color:var(--red)">متأخر</b>':' — في المعاد ✓'}</div>`:''}
   ${k.ln?`<div class="cc-last">${esc(k.ln)}</div>`:''}
-  <div class="cc-act noprint">${k.p?`<a class="btn wa" href="${cartWa(k)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(k.p)}">${PH_SVG} اتصال</a>`:''}${role==='rep'&&k.outcome==='open'&&k.p?`<button class="btn g" type="button" data-clog="${esc(k.id)}">سجّل التواصل</button>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
+  <div class="cc-act noprint">${k.p?`<a class="btn wa" data-k="cart" data-ref="${esc(k.id)}" data-n="${esc(k.n||'')}" href="${cartWa(k)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(k.p)}">${PH_SVG} اتصال</a>`:''}${role==='rep'&&k.outcome==='open'&&k.p?`<button class="btn g" type="button" data-clog="${esc(k.id)}">سجّل التواصل</button>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
 }
 /* sync hooks used by the scheduled task (admin session only) */
 window.__openCarts=async()=>{if(role!=='admin')throw new Error('admin only');const s=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));return s.docs.map(d=>({id:d.id,cid:d.data().cid,created:d.data().created}))};
@@ -621,12 +639,12 @@ function satCard(f){
   ${f.status==='open'?`<div class="dl ${late?'bad':f.due===ymd()?'warn':''}">⏰ ${late?`كان المفروض يتسأل يوم ${esc(f.due)}`:f.due===ymd()?`النهارده قبل الساعة ${esc(deadlineInfo().end)}`:`معادها ${esc(f.due)}`}${f.tries?` · محاولة ${f.tries+1}`:''}</div>`:''}
   ${f.status==='done'?`<div class="cc-last">${f.onTime===false?'⚠️ التوصيل اتأخر · ':''}${f.asExpected===false?'⚠️ المنتج مش زي المتوقع · ':''}${esc(f.comment||'')}</div>`:''}
   ${f.complaint?`<div class="dl ${f.complaintStatus==='closed'?'':'bad'}">${f.complaintStatus==='closed'?'✓ الشكوى اتقفلت: '+esc(f.resolution||''):'⚠️ شكوى مفتوحة — محتاجة حل'}</div>`:''}
-  <div class="cc-act noprint">${f.status==='open'?`<a class="btn wa" href="${satWa(f)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(f.p)}">${PH_SVG} اتصال</a>${role==='rep'?`<button class="btn g" type="button" data-slog="${esc(f.id)}">سجّل التقييم</button>`:''}`:''}${role==='admin'&&f.complaint&&f.complaintStatus!=='closed'?`<button class="btn g" type="button" data-close="${esc(f.id)}" style="grid-column:1/-1">قفل الشكوى</button>`:''}<button class="btn" type="button" data-hist="${esc(f.p)}" data-nm="${esc(f.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button></div></article>`;
+  <div class="cc-act noprint">${f.status==='open'?`<a class="btn wa" data-k="sat" data-ref="${esc(f.id)}" data-n="${esc(f.n||'')}" href="${satWa(f)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(f.p)}">${PH_SVG} اتصال</a>${role==='rep'?`<button class="btn g" type="button" data-slog="${esc(f.id)}">سجّل التقييم</button>`:''}`:''}${role==='admin'&&f.complaint&&f.complaintStatus!=='closed'?`<button class="btn g" type="button" data-close="${esc(f.id)}" style="grid-column:1/-1">قفل الشكوى</button>`:''}<button class="btn" type="button" data-hist="${esc(f.p)}" data-nm="${esc(f.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button></div></article>`;
 }
 function satDialog(f){
   $('dlgBody').innerHTML=`<div class="row"><div><div class="nm">${esc(f.n)}</div><div class="sub">طلب ${esc(f.order||'')}</div></div><button class="btn sp" value="x" type="submit">إغلاق</button></div>
   <label class="f">رسالة الواتساب<select id="sTpl">${SAT_TPL.map((t,i)=>`<option value="${i}">${esc(t.n)}</option>`).join('')}</select></label>
-  <div class="row" style="margin-top:8px"><a class="btn wa" id="sWa" href="${satWa(f)}" target="_blank" rel="noopener">فتح واتساب</a></div>
+  <div class="row" style="margin-top:8px"><a class="btn wa" id="sWa" data-k="sat" data-ref="${esc(f.id)}" data-n="${esc(f.n||'')}" href="${satWa(f)}" target="_blank" rel="noopener">فتح واتساب</a></div>
   <label class="f">رد العميل؟<select id="sAns"><option value="yes">رد</option><option value="no">ما ردّ</option></select></label>
   <div id="sForm"><div class="f" style="margin-top:10px">تقييم العميل<div class="row" id="sStars" style="font-size:30px;color:var(--gold);gap:2px">${[1,2,3,4,5].map(i=>`<button type="button" class="btn" data-r="${i}" style="min-width:48px;font-size:22px">☆</button>`).join('')}</div></div>
   <div class="row"><label class="f" style="flex:1">التوصيل في المعاد؟<select id="sOn"><option value="1">أيوه</option><option value="0">لأ، اتأخر</option></select></label><label class="f" style="flex:1">المنتج زي ما توقّع؟<select id="sExp"><option value="1">أيوه</option><option value="0">لأ</option></select></label></div></div>
@@ -650,7 +668,7 @@ function satDialog(f){
       b.set(cref,{p:f.p,n:f.n,c:f.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st:ans==='yes'?'sat':'noanswer',order:f.order||'',verified:false,next:'',note,rating:ans==='yes'?r:0,followup:f.id,hasProof:true});
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       const upd=ans==='yes'?{status:'done',rating:r,onTime,asExpected,comment:note.slice(0,300),complaint,complaintStatus:complaint?'open':'',doneAt:new Date().toISOString()}:(f.tries||0)>=2?{status:'noanswer',tries:(f.tries||0)+1,doneAt:new Date().toISOString()}:{due:addDays(2),tries:(f.tries||0)+1};
-      b.update(doc(db,'followups',f.id),upd);await b.commit();Object.assign(f,upd);$('dlg').close();toast(complaint?'اتسجل — واتفتحت شكوى للإدارة':'اتسجل ✓');drawSat()}
+      b.update(doc(db,'followups',f.id),upd);await b.commit();markLogged(f.p);Object.assign(f,upd);$('dlg').close();toast(complaint?'اتسجل — واتفتحت شكوى للإدارة':'اتسجل ✓');drawSat()}
     catch(e){$('sSave').disabled=false;$('sMsg').textContent='ما اتحفظش: '+(e.code||e.message)}};
   $('dlg').showModal();
 }
