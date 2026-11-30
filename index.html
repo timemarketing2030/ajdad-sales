@@ -156,7 +156,7 @@ let viewAs=null;
 async function loadPlan(){
   const em=viewAs||me.email.toLowerCase(),today=ymd();
   const q=await getDocs(query(collection(db,'plans'),where('rep','==',em),where('date','==',today)));
-  if(!q.empty&&(q.docs[0].data().byRep||viewAs)){plan={id:q.docs[0].id,...q.docs[0].data()};return}
+  if(!q.empty&&q.docs[0].data().byRep){plan={id:q.docs[0].id,...q.docs[0].data()};return}
   const quota=+team.quota||30;
   const due=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('next','<=',today),orderBy('next'),limit(quota*2)));
   const dueIds=due.docs.filter(d=>d.data().next&&!['sold','notint','wrong','dnc'].includes(d.data().st)).map(d=>d.id);
