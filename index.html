@@ -131,7 +131,7 @@ onAuthStateChanged(auth,async u=>{
   role=(team.admins||[]).includes(em)?'admin':(team.reps||{})[em]?'rep':(team.viewers||{})[em]?'viewer':null;
   if(!role)return denied();
   $('who').textContent=`${myName()} · ${role==='admin'?'مدير':role==='viewer'?'متابعة':'مبيعات'}`;
-  startPace();startPend();buildNav();go(role==='admin'?'admin':role==='viewer'?'watch':'today');
+  startPace();startPend();showNotice();buildNav();go(role==='admin'?'admin':role==='viewer'?'watch':'today');
 });
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
 function bootstrap(){
@@ -144,6 +144,13 @@ const repName=em=>(team.reps||{})[em]||(team.adminNames||{})[em]||em;
 let paceAt=0,paceBy='',paceP='',paceDay='',paceN=0,paceSub=null;
 const gapMs=()=>Math.max(0,+(team&&team.waGap!=null?team.waGap:3))*6e4;
 function startPace(){if(paceSub||!team||role==='viewer')return;try{paceSub=onSnapshot(doc(db,'pace','wa'),s=>{if(s.exists()){paceAt=+s.data().at||0;paceBy=s.data().by||'';paceP=s.data().p||'';paceDay=s.data().day||'';paceN=+s.data().n||0}},()=>{})}catch(e){}}
+/* team notice: shown once per version until the rep taps «فهمت», then stays as a short banner link */
+function noticeHtml(){const L=((team.notice||{}).text||'').split('\n').map(x=>x.trim()).filter(Boolean);return `<div class="nm" style="font-size:18px">⚠️ ${esc(L[0]||'')}</div><ul style="margin:10px 0 0;padding-inline-start:20px;line-height:1.9">${L.slice(1).map(x=>`<li>${esc(x.replace(/^[-•]\s*/,''))}</li>`).join('')}</ul>`}
+function showNotice(force){const n=team.notice;if(!n||!n.text||role==='admin'&&!force)return;const key='ajdad_notice_'+me.email.toLowerCase();
+  if(!force&&ls.get(key)===String(n.v))return;
+  $('dlgBody').innerHTML=noticeHtml()+`<button class="btn p" id="nOk" type="button" style="width:100%;margin-top:14px">فهمت ✓</button>`;
+  $('nOk').onclick=()=>{ls.set(key,String(n.v));$('dlg').close()};
+  $('dlg').showModal()}
 /* until the team gets used to logging: every WhatsApp opened from the app is recorded as "sent",
    and a rep can't open a new customer while earlier sends are still unlogged */
 let pend=[],pendSub=null;const strict=()=>team&&team.strictLog!==false;
@@ -276,6 +283,7 @@ function drawToday(){
   (async()=>{try{const em=viewAs||me.email.toLowerCase();const fs=await getDocs(query(collection(db,'followups'),where('rep','==',em)));const due=fs.docs.map(d=>d.data()).filter(f=>f.status==='open'&&f.due<=ymd());if(!due.length)return;
     const el=document.createElement('div');el.className='card';el.innerHTML=`<div class="row"><div><div class="nm">⭐ عملاء وصلهم طلبهم ومحتاجين سؤال الرضا: ${due.length}</div><div class="sub">دول بيردّوا أكتر — ابدأ بيهم قبل العملاء الجداد.</div></div>${viewAs?'':'<button class="btn g sp" type="button" id="goSat">افتح رضا العملاء</button>'}</div>`;
     const first=$('app').querySelector('.card:not(.noprint)');if(first)first.after(el);else $('app').prepend(el);if($('goSat'))$('goSat').onclick=()=>{satFilter='due';go('sat')}}catch(e){}})();
+  if(team.notice&&team.notice.text&&!viewAs){const nb=document.createElement('button');nb.type='button';nb.className='btn noprint';nb.style.cssText='width:100%;margin-bottom:10px;border-color:var(--red);color:var(--red)';nb.textContent='⚠️ تعليمات رقم الواتساب — اقراها';nb.onclick=()=>showNotice(true);$('app').prepend(nb)}
   myReplies($('app'),viewAs||me.email.toLowerCase());
   if(viewAs)bindPv();
 }
@@ -456,6 +464,7 @@ async function viewAdmin(){
     <label class="f">التارجت الشهري — كل سطر: الإيميل، عدد التواصل، عدد الطلبات، المبيعات ر.س<textarea id="aTgt" rows="2" dir="ltr">${esc(Object.entries(team.targets||{}).map(([e,t])=>[e,t.contacts,t.orders,t.revenue].join(', ')).join('\n'))}</textarea></label>
     <label class="f">عدد العملاء لكل موظف في اليوم<input id="aQ" type="number" min="5" max="200" value="${+team.quota||30}"></label>
     <div class="row"><label class="f" style="flex:1">آخر الدوام (ديدلاين مهام اليوم)<input id="aEnd" type="time" value="${esc(team.shiftEnd||'17:00')}"></label><label class="f" style="flex:1">السلة المتروكة لازم يتكلم فيها خلال (ساعات)<input id="aSla" type="number" min="1" max="48" value="${+team.cartSla||2}"></label></div>
+    <label class="f">تنبيه للفريق — بيظهر لأحمد ورحاب أول ما يفتحوا ولازم يدوسوا «فهمت». كل سطر نقطة. سيبه فاضي لو مش عايز تنبيه<textarea id="aNotice" rows="7">${esc((team.notice&&team.notice.text)||'')}</textarea></label>
     <label class="f">رسايل الواتساب — كل رسالة فقرة، أول سطر اسمها. {الاسم} {المنتج} {الموظف}<textarea id="aTpl" rows="8">${esc((team.tpl||DEF_TPL).map(t=>t.n+'\n'+t.t).join('\n\n'))}</textarea></label>
     <button class="btn p" id="aSave" type="button" style="margin-top:10px">حفظ</button></details>
   <details class="card"><summary class="nm">استيراد العملاء وتوزيعهم</summary>
@@ -469,7 +478,7 @@ async function viewAdmin(){
     const vw={};$('aView').value.split('\n').forEach(l=>{const [e,...n]=l.split(',');if(e&&e.includes('@'))vw[e.trim().toLowerCase()]=n.join(',').trim()||e.trim()});
     const tpl=$('aTpl').value.split(/\n\s*\n/).map(b=>{const l=b.trim().split('\n');return{n:l[0].trim(),t:l.slice(1).join('\n').trim()}}).filter(t=>t.n&&t.t);
     if(!admins.includes(me.email.toLowerCase()))return toast('لازم إيميلك يفضل في الإدارة');
-    try{await updateDoc(doc(db,'config','team'),{admins,reps:rp,viewers:vw,targets:tg,quota:Math.max(5,+$('aQ').value||30),shiftEnd:$('aEnd').value||'17:00',cartSla:Math.max(1,+$('aSla').value||2),tpl:tpl.length?tpl:DEF_TPL});team={...team,admins,reps:rp,viewers:vw,targets:tg,quota:+$('aQ').value||30,shiftEnd:$('aEnd').value||'17:00',cartSla:Math.max(1,+$('aSla').value||2),tpl};toast('اتحفظ ✓')}catch(e){toast('ما اتحفظش: '+e.code)}};
+    try{const nt=$('aNotice').value.trim(),notice=nt===((team.notice||{}).text||'')?(team.notice||null):(nt?{text:nt,v:Date.now()}:null);await updateDoc(doc(db,'config','team'),{notice,admins,reps:rp,viewers:vw,targets:tg,quota:Math.max(5,+$('aQ').value||30),shiftEnd:$('aEnd').value||'17:00',cartSla:Math.max(1,+$('aSla').value||2),tpl:tpl.length?tpl:DEF_TPL});team={...team,notice,admins,reps:rp,viewers:vw,targets:tg,quota:+$('aQ').value||30,shiftEnd:$('aEnd').value||'17:00',cartSla:Math.max(1,+$('aSla').value||2),tpl};toast('اتحفظ ✓')}catch(e){toast('ما اتحفظش: '+e.code)}};
   $('aImp').onclick=importCustomers;
   try{
     const ps=await getDocs(query(collection(db,'plans'),where('date','==',today)));
