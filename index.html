@@ -39,6 +39,7 @@ nav button[aria-current=true]{color:var(--oud);font-weight:700;box-shadow:inset 
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);margin-top:10px}
 .f input,.f select,.f textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px;font-size:16px;width:100%;color:var(--ink)}
 .done{opacity:.6}
+#printArea{display:none}
 .cart-items{display:grid;gap:6px;margin-top:10px}
 .cart-items div{display:flex;align-items:center;gap:10px;font-size:14px}
 .cart-items img,.cart-items .noimg{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--chip);flex:none}
@@ -72,7 +73,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 .toast.on{opacity:1}
 .center{text-align:center;padding:40px 16px}
 .hide{display:none!important}
-@media print{header,nav,.noprint{display:none!important}main{padding:0}.card{break-inside:avoid}}
+@media print{body.printing>*:not(#printArea){display:none!important}#printArea{display:block;padding:20px}header,nav,.noprint{display:none!important}main{padding:0}.card{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -100,6 +101,7 @@ const ymd=(d=new Date())=>{const z=n=>String(n).padStart(2,'0');return `${d.getF
 const addDays=(n,d=new Date())=>{const x=new Date(d);x.setDate(x.getDate()+n);return ymd(x)};
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)};
 const ST={talked:'تواصلت معاه',interested:'مهتم',noanswer:'ما رد',later:'يتواصل لاحقاً',sold:'اشترى ✓',notint:'غير مهتم',wrong:'رقم غلط',dnc:'لا تتواصل معه'};
+const OBJ=['','السعر غالي','تكلفة/مدة الشحن','مش محتاج دلوقتي','جرّب قبل كده ومعجبوش','بيقارن بمكان تاني','مشكلة في الدفع','تاني'];
 const FOLLOW={talked:7,interested:2,noanswer:2,later:3};
 const DEF_TPL=[{n:'رجعة عميل',t:'هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد. اشتقنا لك! وصلتنا تشكيلة جديدة، وإذا حاب نعيد لك طلب {المنتج} أو نقترح لك شي يناسب ذوقك بلغني.'},{n:'متابعة بعد الطلب',t:'هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. وش رأيك في {المنتج}؟ يهمنا رأيك، وإذا تبي تطلب مرة ثانية أنا بخدمتك.'},{n:'عرض خاص',t:'هلا {الاسم}\nعندنا عرض خاص لعملائنا المميزين على العطور والبخور. تبي أرسل لك التفاصيل؟'}];
 let me=null,team=null,role=null,tab='today',plan=null,planCust=[],cache={};
@@ -181,10 +183,10 @@ function custCard(c,isDone,isDue){
   ${c.seg?`<div class="cc-seg">${esc(c.seg)}</div>`:''}
   ${prods.length?`<div class="cc-prods">${prods.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`:''}
   ${c.st&&c.st!=='new'?`<div class="cc-last">آخر حالة: <b>${esc(ST[c.st]||c.st)}</b>${c.ln?' — '+esc(c.ln):''}</div>`:''}
-  <div class="cc-act noprint"><a class="btn wa" data-act="wa" href="${waUrl(c,0)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(c.id)}">${PH_SVG} اتصال</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}</div>
+  <div class="cc-act noprint"><a class="btn wa" data-act="wa" href="${waUrl(c,0)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(c.id)}">${PH_SVG} اتصال</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}${c.st&&c.st!=='new'?`<button class="btn" type="button" data-hist="${esc(c.id)}" data-nm="${esc(c.n)}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div>
   </article>`;
 }
-function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]))}
+function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]));$('app').querySelectorAll('.cc [data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm))}
 function msgFor(c,i){const t=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL)[i||0];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName())}
 const waUrl=(c,i)=>`https://wa.me/${c.id}?text=${encodeURIComponent(msgFor(c,i))}`;
 
@@ -201,7 +203,9 @@ function logDialog(c,cart){
   <label class="f">موعد المتابعة الجاي<input id="lNext" type="date"></label>
   <label class="f">إثبات التواصل — سكرين شوت من المحادثة (إجباري)<input id="lShot" type="file" accept="image/*"></label>
   <img id="lPrev" class="shot hide" alt="معاينة الإثبات">
-  <label class="f">ملاحظة<textarea id="lNote" rows="2" placeholder="وش صار؟"></textarea></label>
+  <label class="f">تقرير المحادثة (إجباري) — العميل قال إيه وإنت رديت بإيه<textarea id="lNote" rows="4" placeholder="مثال: سأل عن مسك سلك وهل فيه حجم أكبر، قلتله متوفر 100مل بـ 96 ريال، قال هيطلب آخر الشهر بعد الراتب."></textarea></label>
+  <label class="f">المنتجات اللي سأل عنها أو مهتم بيها<input id="lInt" placeholder="مثال: مسك سلك، بخور"></label>
+  <label class="f">سبب عدم الشراء / اعتراض العميل<select id="lObj">${OBJ.map(o=>`<option value="${o}">${o||'— مفيش —'}</option>`).join('')}</select></label>
   <button class="btn p" id="lSave" type="button" style="width:100%;margin-top:12px">حفظ التواصل</button>
   <p class="sub" id="lMsg"></p>`;
   let shot=null;
@@ -210,7 +214,8 @@ function logDialog(c,cart){
   $('lTpl').onchange=()=>$('lWa').href=wa(+$('lTpl').value);
   $('lShot').onchange=async()=>{const f=$('lShot').files[0];if(!f)return;$('lMsg').textContent='بنجهز الصورة…';try{shot=await compress(f);$('lPrev').src=shot;$('lPrev').classList.remove('hide');$('lMsg').textContent=''}catch(e){shot=null;$('lMsg').textContent='الصورة مش مقروءة، جرّب صورة تانية.'}};
   $('lSave').onclick=async()=>{
-    const st=$('lSt').value,ord=$('lOrd').value.replace(/\D/g,''),note=$('lNote').value.trim().slice(0,500),next=$('lNext').value;
+    const st=$('lSt').value,ord=$('lOrd').value.replace(/\D/g,''),note=$('lNote').value.trim().slice(0,1500),next=$('lNext').value,interest=$('lInt').value.trim().slice(0,200),objection=$('lObj').value;
+    if(note.length<15&&!['noanswer','wrong'].includes(st))return $('lMsg').textContent='اكتب تقرير المحادثة: العميل قال إيه وإنت رديت بإيه (سطر على الأقل).';
     if(!shot)return $('lMsg').textContent='لازم ترفع سكرين شوت من المحادثة.';
     if(st==='sold'&&ord.length<5)return $('lMsg').textContent='اكتب رقم الطلب من سلة.';
     $('lSave').disabled=true;$('lMsg').textContent='جاري الحفظ…';
@@ -218,7 +223,7 @@ function logDialog(c,cart){
     try{
       const b=writeBatch(db);
       const cref=doc(collection(db,'contacts'));
-      b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st,order:ord,verified:false,next:next||'',note,hasProof:true,...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
+      b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st,order:ord,verified:false,next:next||'',note,interest,objection,hasProof:true,...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       if(cart)b.update(doc(db,'carts',cart.id),{st,lc:ymd(),ln:note.slice(0,120),...(st==='sold'?{repOrder:ord}:{})});
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
@@ -252,8 +257,8 @@ async function fetchContacts(from,to,rep){
   return s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>{const t=x.at?.toDate?.();return t&&t>=fromT.toDate()&&t<=toT.toDate()&&(!rep||rep==='me'||rep==='all'||x.rep===rep)}).sort((a,b)=>b.at.toMillis()-a.at.toMillis());
 }
 function summary(rows){const c={};rows.forEach(r=>c[r.st]=(c[r.st]||0)+1);return c}
-function csv(rows){const h=['التاريخ','الموظف','العميل','الجوال','المدينة','النتيجة','رقم الطلب','الطلب متأكد','المتابعة الجاية','ملاحظة'];
-  const L=rows.map(r=>[r.at.toDate().toLocaleString('en-GB'),r.repName,r.n,'+'+r.p,r.c,ST[r.st]||r.st,r.order||'',r.st==='sold'?(r.verified?'نعم':'لسه'):'',r.next||'',(r.note||'').replace(/\n/g,' ')]);
+function csv(rows){const h=['التاريخ','الموظف','العميل','الجوال','المدينة','النتيجة','رقم الطلب','الطلب متأكد','المتابعة الجاية','تقرير المحادثة','مهتم بـ','الاعتراض','سلة متروكة'];
+  const L=rows.map(r=>[r.at.toDate().toLocaleString('en-GB'),r.repName,r.n,'+'+r.p,r.c,ST[r.st]||r.st,r.order||'',r.st==='sold'?(r.verified?'نعم':'لسه'):'',r.next||'',(r.note||'').replace(/\n/g,' '),r.interest||'',r.objection||'',r.cart?fmt(r.cartTotal)+' ر.س':'']);
   return '﻿'+[h,...L].map(a=>a.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\r\n')}
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 async function viewReport(admin,pre){
@@ -272,8 +277,8 @@ function drawReport(rows,admin){
   $('rOut').innerHTML=`<div class="card"><div class="kp"><div><div class="big">${rows.length}</div><div class="sub">تواصل</div></div><div><div class="big">${s.sold||0}</div><div class="sub">طلبات اتقفلت</div></div><div><div class="big">${s.interested||0}</div><div class="sub">مهتم</div></div><div><div class="big">${s.noanswer||0}</div><div class="sub">ما ردش</div></div><div><div class="big">${(s.notint||0)+(s.dnc||0)}</div><div class="sub">غير مهتم</div></div></div>
   ${admin&&Object.keys(byRep).length>1?`<table style="margin-top:10px"><tr><th>الموظف</th><th>تواصل</th><th>باع</th></tr>${Object.entries(byRep).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.n}</td><td>${v.sold}</td></tr>`).join('')}</table>`:''}
   <div class="row noprint" style="margin-top:10px"><button class="btn p" id="rCsv" type="button">تنزيل إكسيل (CSV)</button><button class="btn" id="rPrint" type="button">طباعة / PDF</button></div></div>
-  <div class="card scroll"><table><tr><th>الوقت</th>${admin?'<th>الموظف</th>':''}<th>العميل</th><th>النتيجة</th><th>رقم الطلب</th><th>ملاحظة</th><th class="noprint">الإثبات</th></tr>
-  ${rows.map(r=>`<tr><td>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}))}</td>${admin?`<td>${esc(r.repName)}</td>`:''}<td>${admin?`<button type="button" class="btn noprint" data-hist="${esc(r.p)}" style="min-height:30px;padding:0 8px;font-weight:600">${esc(r.n)}</button><span class="hide">${esc(r.n)}</span>`:esc(r.n)}<div class="sub" dir="ltr" style="text-align:end">+${esc(r.p)}</div></td><td>${esc(ST[r.st]||r.st)}</td><td>${esc(r.order||'')}${r.st==='sold'?(r.verified?' <span class="tag ok">متأكد</span>':role==='admin'?` <button class="btn noprint" type="button" data-ver="${esc(r.id)}" style="min-height:32px;padding:2px 8px">أكّد</button>`:' <span class="tag">بيتراجع</span>'):''}</td><td>${esc(r.note||'')}</td><td class="noprint"><button class="btn" type="button" data-pf="${esc(r.id)}" style="min-height:32px;padding:2px 8px">عرض</button></td></tr>`).join('')||'<tr><td colspan="7">مفيش تواصل في الفترة دي.</td></tr>'}</table></div>`;
+  <div class="card scroll"><table><tr><th>الوقت</th>${admin?'<th>الموظف</th>':''}<th>العميل</th><th>النتيجة</th><th>رقم الطلب</th><th>تقرير المحادثة</th><th class="noprint">الإثبات</th></tr>
+  ${rows.map(r=>`<tr><td>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}))}</td>${admin?`<td>${esc(r.repName)}</td>`:''}<td>${admin?`<button type="button" class="btn noprint" data-hist="${esc(r.p)}" style="min-height:30px;padding:0 8px;font-weight:600">${esc(r.n)}</button><span class="hide">${esc(r.n)}</span>`:esc(r.n)}<div class="sub" dir="ltr" style="text-align:end">+${esc(r.p)}</div></td><td>${esc(ST[r.st]||r.st)}</td><td>${esc(r.order||'')}${r.st==='sold'?(r.verified?' <span class="tag ok">متأكد</span>':role==='admin'?` <button class="btn noprint" type="button" data-ver="${esc(r.id)}" style="min-height:32px;padding:2px 8px">أكّد</button>`:' <span class="tag">بيتراجع</span>'):''}</td><td style="white-space:pre-wrap">${esc(r.note||'')}${r.interest?`<div class="sub">مهتم: ${esc(r.interest)}</div>`:''}${r.objection?`<div class="sub">اعتراض: ${esc(r.objection)}</div>`:''}</td><td class="noprint"><button class="btn" type="button" data-pf="${esc(r.id)}" style="min-height:32px;padding:2px 8px">عرض</button></td></tr>`).join('')||'<tr><td colspan="7">مفيش تواصل في الفترة دي.</td></tr>'}</table></div>`;
   $('rCsv').onclick=()=>download(`تقرير-${admin?'الفريق':myName()}-${$('rF').value}-${$('rT').value}.csv`,csv(rows));
   $('rPrint').onclick=()=>print();
   const byId=Object.fromEntries(rows.map(r=>[r.id,r]));
@@ -337,10 +342,11 @@ async function viewWatch(){
   }catch(e){$('wT').textContent='ما قدرنا نجيب البيانات ('+(e.code||e.message)+')'}
 }
 async function custHistory(p,name){
-  $('dlgBody').innerHTML=`<div class="row"><div class="nm">${esc(name)}</div><button class="btn sp" value="x" type="submit">إغلاق</button></div><div class="sub" dir="ltr" style="text-align:end">+${esc(p)}</div><div id="hB" class="sub">جاري التحميل…</div>`;$('dlg').showModal();
-  try{const s=await getDocs(query(collection(db,'contacts'),where('p','==',p)));
+  $('dlgBody').innerHTML=`<div class="row"><div class="nm">${esc(name)}</div><button class="btn sp" value="x" type="submit">إغلاق</button></div><div class="sub" dir="ltr" style="text-align:end">+${esc(p)}</div><div class="row noprint" style="margin-top:6px"><button class="btn" type="button" id="hPrint">طباعة / PDF تقرير العميل</button></div><div id="hB" class="sub">جاري التحميل…</div>`;$('dlg').showModal();
+  $('hPrint').onclick=()=>{const w=document.createElement('div');w.id='printArea';w.innerHTML=$('dlgBody').innerHTML;document.body.appendChild(w);document.body.classList.add('printing');print();setTimeout(()=>{w.remove();document.body.classList.remove('printing')},500)};
+  try{const s=await getDocs(role==='rep'?query(collection(db,'contacts'),where('p','==',p),where('rep','==',me.email.toLowerCase())):query(collection(db,'contacts'),where('p','==',p)));
     const L=s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.at).sort((a,b)=>b.at.toMillis()-a.at.toMillis());
-    $('hB').innerHTML=L.map(r=>`<div class="log" style="border-inline-start:3px solid var(--gold);padding-inline-start:10px;margin:10px 0"><b style="color:var(--ink)">${esc(ST[r.st]||r.st)}</b> · ${esc(r.repName)}<div>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}))}${r.order?' · طلب '+esc(r.order)+(r.verified?' (متأكد)':''):''}</div>${r.note?`<div style="color:var(--ink)">${esc(r.note)}</div>`:''}<button type="button" class="btn" data-pf2="${esc(r.id)}" style="min-height:30px;padding:0 8px;margin-top:4px">الإثبات</button><div data-img="${esc(r.id)}"></div></div>`).join('')||'مفيش تواصل مسجل مع العميل ده.';
+    $('hB').innerHTML=L.map(r=>`<div class="log" style="border-inline-start:3px solid var(--gold);padding-inline-start:10px;margin:10px 0"><b style="color:var(--ink)">${esc(ST[r.st]||r.st)}</b> · ${esc(r.repName)}<div>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}))}${r.order?' · طلب '+esc(r.order)+(r.verified?' (متأكد)':''):''}</div>${r.cart?`<div class="sub">سلة متروكة بـ ${fmt(r.cartTotal)} ر.س</div>`:''}${r.note?`<div style="color:var(--ink);white-space:pre-wrap;margin-top:4px">${esc(r.note)}</div>`:''}${r.interest?`<div><b>مهتم بـ:</b> ${esc(r.interest)}</div>`:''}${r.objection?`<div><b>الاعتراض:</b> ${esc(r.objection)}</div>`:''}${r.next?`<div class="sub">المتابعة الجاية: ${esc(r.next)}</div>`:''}<button type="button" class="btn noprint" data-pf2="${esc(r.id)}" style="min-height:30px;padding:0 8px;margin-top:4px">الإثبات</button><div data-img="${esc(r.id)}"></div></div>`).join('')||'مفيش تواصل مسجل مع العميل ده.';
     $('hB').querySelectorAll('[data-pf2]').forEach(b=>b.onclick=async()=>{const box=$('hB').querySelector(`[data-img="${b.dataset.pf2}"]`);try{const d=await getDoc(doc(db,'proofs',b.dataset.pf2));const pf=d.exists()?String(d.data().proof||''):'';box.innerHTML=pf.startsWith('data:image/jpeg;base64,')?`<img class="shot" src="${pf}" alt="إثبات التواصل">`:'مفيش صورة.'}catch(e){box.textContent='ما قدرنا نجيب الصورة.'}});
   }catch(e){$('hB').textContent='ما قدرنا نجيب السجل ('+(e.code||e.message)+')'}
 }
@@ -381,7 +387,7 @@ function cartCard(k){
   <div class="cc-stats"><div><b>${fmt(k.total)}</b><span>ر.س في السلة</span></div><div><b>${(k.items||[]).reduce((a,x)=>a+(+x.q||1),0)}</b><span>قطعة</span></div><div><b>${k.outcome==='won'?esc(k.wonOrder||'✓'):k.p?'عنده جوال':'—'}</b><span>${k.outcome==='won'?'رقم الطلب':'التواصل'}</span></div></div>
   <div class="cart-items">${(k.items||[]).slice(0,6).map(x=>`<div>${/^https:\/\/cdn\.(salla\.sa|files\.salla\.network)\//.test(x.img||'')?`<img src="${esc(x.img)}" alt="" loading="lazy">`:'<span class="noimg"></span>'}<span>${esc(x.n)}${x.q>1?` ×${x.q}`:''}</span></div>`).join('')}${(k.items||[]).length>6?`<div class="sub">+${k.items.length-6} منتجات تانية</div>`:''}</div>
   ${k.ln?`<div class="cc-last">${esc(k.ln)}</div>`:''}
-  <div class="cc-act noprint">${k.p?`<a class="btn wa" href="${cartWa(k,0)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(k.p)}">${PH_SVG} اتصال</a>`:''}${role==='rep'&&k.outcome==='open'&&k.p?`<button class="btn g" type="button" data-clog="${esc(k.id)}">سجّل التواصل</button>`:''}${role!=='rep'&&k.p?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">سجل العميل</button>`:''}</div></article>`;
+  <div class="cc-act noprint">${k.p?`<a class="btn wa" href="${cartWa(k,0)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a><a class="btn" href="tel:+${esc(k.p)}">${PH_SVG} اتصال</a>`:''}${role==='rep'&&k.outcome==='open'&&k.p?`<button class="btn g" type="button" data-clog="${esc(k.id)}">سجّل التواصل</button>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
 }
 /* sync hooks used by the scheduled task (admin session only) */
 window.__openCarts=async()=>{if(role!=='admin')throw new Error('admin only');const s=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));return s.docs.map(d=>({id:d.id,cid:d.data().cid,created:d.data().created}))};
