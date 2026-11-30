@@ -601,9 +601,10 @@ window.__upsertOrders=async(list)=>{
   for(const o of list){ if(!o.p)continue;
     const ref=doc(db,'customers',o.p);const ex=await getDoc(ref);let rp;
     if(ex.exists()){const c=ex.data();rp=c.rep;if((c.lastOrder||'')===String(o.ref))continue;
+      if((c.ls||'')>=o.date&&!c.lastOrder){b.update(ref,{lastOrder:String(o.ref)});n++}else{
       const pr=[...new Set([...(o.items||[]),...String(c.pr||'').split('،').map(x=>x.trim())].filter(Boolean))].slice(0,4).join('، ');
       const busy=['sold','dnc','wrong'].includes(c.st);
-      b.update(ref,{o:(+c.o||0)+1,s:Math.round((+c.s||0)+(+o.total||0)),ls:o.date,pr,lastOrder:String(o.ref),...(busy?{}:{st:'recent',next:addDays(45,new Date(o.date+'T00:00:00'))})});upd++}
+      b.update(ref,{o:(+c.o||0)+1,s:Math.round((+c.s||0)+(+o.total||0)),ls:o.date,pr,lastOrder:String(o.ref),...(busy?{}:{st:'recent',next:addDays(45,new Date(o.date+'T00:00:00'))})});upd++}}
     else{rp=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rp]++;
       b.set(ref,{n:o.n||'—',c:o.c||'',e:o.e||'',o:1,s:Math.round(+o.total||0),x:0,ls:o.date,pr:(o.items||[]).slice(0,4).join('، '),cat:'',vip:false,seg:'عميل جديد',prio:9e6+created,rep:rp,st:'recent',next:addDays(45,new Date(o.date+'T00:00:00')),lc:'',ln:'',lastOrder:String(o.ref)});created++}
     if(++n>=400)await flush();
@@ -611,6 +612,10 @@ window.__upsertOrders=async(list)=>{
   }
   await flush();return {updated:upd,created,followups:fu};
 };
+/* one-off correction: undo a double-counted order (admin) */
+window.__undoCount=async(list)=>{if(role!=='admin')throw new Error('admin only');let b=writeBatch(db),k=0;
+  for(const x of list){const ref=doc(db,'customers',x.p);const c=(await getDoc(ref)).data();if(!c)continue;b.update(ref,{o:Math.max(1,(+c.o||1)-1),s:Math.max(0,Math.round((+c.s||0)-(+x.total||0))),ls:x.ls||c.ls});k++}
+  await b.commit();return k};
 async function importCustomers(){
   const f=$('aFile').files[0];if(!f)return toast('اختار الملف');
   const reps=Object.keys(team.reps||{});if(!reps.length)return toast('ضيف فريق المبيعات الأول');
