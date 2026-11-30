@@ -147,7 +147,7 @@ function go(t){viewAs=null;tab=t;[...$('nav').children].forEach(b=>b.setAttribut
 
 function daysSince(ds){return Math.max(0,Math.round((Date.parse(ymd()+'T00:00:00')-Date.parse(ds+'T00:00:00'))/864e5))}
 function deadlineInfo(){const end=team.shiftEnd||'17:00';const [h,m]=end.split(':').map(Number);const t=new Date();t.setHours(h,m||0,0,0);const mins=Math.round((t-Date.now())/6e4);
-  const txt=mins>=60?`${Math.floor(mins/60)} ساعة${mins%60?` و${mins%60} دقيقة`:''}`:`${mins} دقيقة`;return{end:end,mins,over:mins<=0,txt}}
+  const hh=Math.floor(mins/60),hw=hh===1?'ساعة':hh===2?'ساعتين':hh<=10?`${hh} ساعات`:`${hh} ساعة`;const txt=mins>=60?`${hw}${mins%60?` و${mins%60} دقيقة`:''}`:`${mins} دقيقة`;return{end:end,mins,over:mins<=0,txt}}
 const slaH=()=>Math.max(1,+team.cartSla||2);
 function cartDeadline(k){return Date.parse(k.created)+slaH()*36e5}
 function fmtDur(ms){const m=Math.round(Math.abs(ms)/6e4);return m<60?`${m} دقيقة`:m<1440?`${Math.round(m/60)} ساعة`:`${Math.round(m/1440)} يوم`}
@@ -167,6 +167,7 @@ async function loadPlan(){
   const lateIds=late.map(x=>x[0]),lateFrom=Object.fromEntries(late);
   fresh=fresh.filter(x=>!lateIds.includes(x)).slice(0,Math.max(0,need-lateIds.length));
   const id=`${em}__${today}`;plan={rep:em,date:today,ids:[...lateIds,...dueIds,...fresh],due:dueIds,late:lateIds,lateFrom,done:[]};
+  if(viewAs){plan.id=null;plan.preview=true;return}
   await setDoc(doc(db,'plans',id),plan);plan.id=id;
 }
 async function viewToday(){
@@ -181,7 +182,7 @@ function drawToday(){
   const lateS=new Set(plan.late||[]);const rank=c=>done.has(c.id)?3:lateS.has(c.id)?0:plan.due.includes(c.id)?1:2;
   const list=[...planCust].sort((a,b)=>rank(a)-rank(b));
   const dl=deadlineInfo(),left=n-d;
-  $('app').innerHTML=(viewAs?`<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b><button class="btn sp" id="backAdm" type="button">رجوع للإدارة</button><button class="btn" id="repRep" type="button">تقريره</button></div></div>`:'')+`<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${d} / ${n}</div></div><div class="sp sub">${plan.due.length} متابعة · ${n-plan.due.length} جديد</div></div><div class="prog"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>${d===n&&n?'<div class="tag ok">خلّصت مهام النهارده 👏</div>':`<div class="dl ${dl.over?'bad':dl.mins<90?'warn':''}">${dl.over?`⏰ الدوام خلص الساعة ${esc(dl.end)} — فاضل ${left} عميل ما اتكلموش وهيترحّلوا لبكرة كمتأخرين`:`⏰ الديدلاين: النهارده الساعة ${esc(dl.end)} — فاضل ${dl.txt} و${left} عميل`}</div>`}${lateS.size?`<div class="dl bad" style="margin-top:6px">${lateS.size} عميل متأخر من أيام فاتت — دول الأول</div>`:''}</div>`+
+  $('app').innerHTML=(viewAs?`<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b>${plan&&plan.preview?'<span class="sub">(معاينة: هو لسه مافتحش النهارده، القايمة هتتثبت أول ما يفتح)</span>':''}<button class="btn sp" id="backAdm" type="button">رجوع للإدارة</button><button class="btn" id="repRep" type="button">تقريره</button></div></div>`:'')+`<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${d} / ${n}</div></div><div class="sp sub">${plan.due.length} متابعة · ${n-plan.due.length} جديد</div></div><div class="prog"><i style="width:${n?Math.round(100*d/n):0}%"></i></div>${d===n&&n?'<div class="tag ok">خلّصت مهام النهارده 👏</div>':`<div class="dl ${dl.over?'bad':dl.mins<90?'warn':''}">${dl.over?`⏰ الدوام خلص الساعة ${esc(dl.end)} — فاضل ${left} عميل ما اتكلموش وهيترحّلوا لبكرة كمتأخرين`:`⏰ الديدلاين: النهارده الساعة ${esc(dl.end)} — فاضل ${dl.txt} و${left} عميل`}</div>`}${lateS.size?`<div class="dl bad" style="margin-top:6px">${lateS.size} عميل متأخر من أيام فاتت — دول الأول</div>`:''}</div>`+
   (list.map(c=>custCard(c,done.has(c.id),plan.due.includes(c.id),lateS.has(c.id)?(plan.lateFrom||{})[c.id]:null)).join('')||'<div class="card center">مفيش عملاء متوزعين عليك لسه. كلّم الإدارة.</div>');
   bindCards();
   (async()=>{try{const em=viewAs||me.email.toLowerCase();const cs=await getDocs(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open')));const ks=cs.docs.map(d=>d.data());
