@@ -140,6 +140,9 @@ function bootstrap(){
 }
 const myName=()=>{const em=me.email.toLowerCase();return (team.reps||{})[em]||(team.viewers||{})[em]||(team.adminNames||{})[em]||me.displayName||em};
 const repName=em=>(team.reps||{})[em]||(team.adminNames||{})[em]||em;
+/* every message carries the sender's name, so a reply on the shared number shows who to route it to */
+const sig=t=>t.includes(myName())?t:t+`\n— ${myName()} | أرض الأجداد`;
+const normP=v=>{let d=String(v||'').replace(/[٠-٩]/g,x=>'٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('05')&&d.length===10)d='966'+d.slice(1);if(d.startsWith('5')&&d.length===9)d='966'+d;return d};
 
 
 /* ---------- login: Google / email+password / biometric lock ---------- */
@@ -179,7 +182,7 @@ function lockScreen(){
 }
 /* ---------- nav ---------- */
 function buildNav(){
-  let t=[['today','مهام اليوم'],['carts','السلات'],['sat','رضا العملاء'],['report','تقريري'],['search','بحث']];if(role==='admin')t=[['admin','الإدارة'],['watch','المتابعة'],['carts','السلات'],['sat','رضا العملاء'],['search','بحث']];if(role==='viewer')t=[['watch','المتابعة'],['carts','السلات'],['sat','رضا العملاء'],['tl','سجل التواصل']];
+  let t=[['today','مهام اليوم'],['carts','السلات'],['sat','رضا العملاء'],['report','تقريري'],['search','عميل رد؟']];if(role==='admin')t=[['admin','الإدارة'],['watch','المتابعة'],['carts','السلات'],['sat','رضا العملاء'],['search','عميل رد؟']];if(role==='viewer')t=[['watch','المتابعة'],['carts','السلات'],['sat','رضا العملاء'],['tl','سجل التواصل']];
   $('nav').innerHTML=t.map(([k,v])=>`<button type="button" data-t="${k}">${v}</button>`).join('');$('nav').classList.remove('hide');
   $('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 }
@@ -232,6 +235,7 @@ function drawToday(){
     const todo=ks.filter(k=>!k.st||k.st==='new'||(k.next&&k.next<=ymd())),late=ks.filter(k=>((!k.st||k.st==='new')&&cartDeadline(k)<Date.now())||(k.st&&k.st!=='new'&&k.next&&k.next<ymd()));
     if(!todo.length)return;const el=document.createElement('div');el.className='card';el.innerHTML=`<div class="row"><div><div class="nm">🛒 سلات متروكة محتاجة تواصل: ${todo.length}</div><div class="sub">قيمتها ${fmt(todo.reduce((a,k)=>a+(+k.total||0),0))} ر.س</div></div>${viewAs?'':'<button class="btn g sp" type="button" id="goCarts">افتح السلات</button>'}</div>${late.length?`<div class="dl bad">${late.length} سلة متأخرة — ابدأ بيها</div>`:''}`;
     const first=$('app').querySelector('.card:not(.noprint)');if(first)first.after(el);else $('app').prepend(el);if($('goCarts'))$('goCarts').onclick=()=>{cartFilter='todo';go('carts')}}catch(e){}})();
+  myReplies($('app'),viewAs||me.email.toLowerCase());
   if(viewAs)bindPv();
 }
 /* admin preview of one rep: tabs for today / carts / satisfaction / report */
@@ -261,7 +265,7 @@ function custCard(c,isDone,isDue,lateFrom){
   </article>`;
 }
 function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]));$('app').querySelectorAll('.cc [data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm))}
-function msgFor(c,i){const t=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL)[i||0];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName())}
+function msgFor(c,i){const t=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL)[i||0];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return sig(t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName()))}
 const waUrl=(c,i)=>`https://wa.me/${c.id}?text=${encodeURIComponent(msgFor(c,i))}`;
 
 /* ---------- log contact ---------- */
@@ -303,7 +307,7 @@ function logDialog(c,cart){
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       if(cart)b.update(doc(db,'carts',cart.id),{st,next:next||'',lc:ymd(),ln:note.slice(0,120),...(cart.firstContact?{}:{firstContact:new Date().toISOString()}),...(st==='sold'?{repOrder:ord}:{})});
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
-      if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,order:ord,value:val,orderAt:ymd(),due:addDays(7),type:'sat',status:'open',tries:0,src:'rep'});
+      if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
       if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
       await b.commit();
       if(cart){Object.assign(cart,{st,next:next||'',ln:note,firstContact:cart.firstContact||new Date().toISOString()});$('dlg').close();toast('اتسجل ✓');drawCarts();return}
@@ -314,14 +318,47 @@ function logDialog(c,cart){
 }
 
 /* ---------- search ---------- */
+/* ---------- customer replied on the shared WhatsApp number: find the owner and route it ---------- */
+async function ownerOf(p){
+  let c=null;try{const x=await getDoc(doc(db,'customers',p));if(x.exists())c={id:x.id,...x.data()}}catch(e){}
+  if(c&&c.rep)return {rep:c.rep,c,src:'عميل'};
+  try{const o=await getDoc(doc(db,'owners',p));if(o.exists())return {rep:o.data().rep,c,src:o.data().src==='cart'?'سلة متروكة':'عميل',o:o.data()}}catch(e){}
+  return {rep:null,c};
+}
 function viewSearch(){
-  $('app').innerHTML=`<div class="card"><label class="f">دوّر برقم الجوال<input id="sQ" inputmode="tel" placeholder="05xxxxxxxx"></label><button class="btn p" id="sGo" type="button" style="margin-top:8px">بحث</button></div><div id="sRes"></div>`;
-  const run=async()=>{let d=$('sQ').value.replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('05')&&d.length===10)d='966'+d.slice(1);if(d.startsWith('5')&&d.length===9)d='966'+d;
-    if(d.length<9)return toast('اكتب الرقم كامل');
-    try{const s=await getDoc(doc(db,'customers',d));if(!s.exists())return $('sRes').innerHTML='<div class="card">مش لاقيين العميل ده في عملائك.</div>';
-      const c={id:s.id,...s.data()};cache[c.id]=c;$('sRes').innerHTML=custCard(c,false,false)+(role==='admin'?`<div class="card sub">المسؤول: ${esc(repName(c.rep||''))}</div>`:'');bindCards()}
-    catch(e){$('sRes').innerHTML='<div class="card">العميل ده مش متوزع عليك.</div>'}};
+  $('app').innerHTML=`<div class="card"><div class="nm">عميل رد على الواتساب؟</div><div class="sub">الصق رقمه هنا — هنقولك العميل ده تبع مين، ولو تبع زميلك حوّله له بضغطة.</div>
+   <label class="f">رقم الجوال<input id="sQ" inputmode="tel" placeholder="+966 5x xxx xxxx أو 05xxxxxxxx"></label><button class="btn p" id="sGo" type="button" style="margin-top:8px;width:100%">مين صاحبه؟</button></div><div id="sRes"></div><div id="rIn"></div>`;
+  const run=async()=>{const d=normP($('sQ').value);if(d.length<9)return toast('اكتب الرقم كامل');
+    $('sRes').innerHTML='<div class="center">بندوّر…</div>';
+    const em=me.email.toLowerCase(),w=await ownerOf(d);
+    if(!w.rep){$('sRes').innerHTML=`<div class="card"><b>العميل ده مش متوزع على حد.</b><div class="sub">رقم جديد مالوش سجل عندنا — اللي استلم الرسالة يرد عليه.</div></div>`;return}
+    const c=w.c,last=c&&c.lc?`<div class="sub" style="margin-top:6px">آخر تواصل ${esc(c.lc)}${c.ln?' — '+esc(c.ln):''}</div>`:'';
+    if(w.rep===em){if(c){cache[c.id]=c;$('sRes').innerHTML=`<div class="dl ok" style="margin-bottom:8px">✓ العميل ده تبعك — رد عليه وسجّل التواصل.</div>`+custCard(c,false,false);bindCards()}else $('sRes').innerHTML=`<div class="card">✓ العميل ده تبعك (${esc(w.src)}). رد عليه من السلات.</div>`;return}
+    $('sRes').innerHTML=`<div class="card"><div class="nm">${esc(c?.n||w.o?.n||'عميل')}</div><div class="dl warn">العميل ده تبع <b>${esc(repName(w.rep))}</b> (${esc(w.src)})</div>${last}
+      <label class="f">العميل قال إيه؟ (اختياري)<textarea id="rNote" rows="2" placeholder="مثلاً: بيسأل عن سعر مسك سلك"></textarea></label>
+      <button class="btn g" id="rSend" type="button" style="width:100%;margin-top:8px">حوّله لـ ${esc(repName(w.rep))}</button></div>`;
+    $('rSend').onclick=async()=>{$('rSend').disabled=true;try{await addDoc(collection(db,'replies'),{p:d,n:c?.n||w.o?.n||'',to:w.rep,toName:repName(w.rep),from:em,fromName:myName(),note:$('rNote').value.trim().slice(0,500),at:serverTimestamp(),day:ymd(),status:'open'});toast('اتحوّل ✓ — هيظهر عنده فوق في مهام اليوم');$('sRes').innerHTML='';$('sQ').value=''}catch(e){$('rSend').disabled=false;toast('ما اتحوّلش: '+(e.code||e.message))}};
+  };
   $('sGo').onclick=run;$('sQ').onkeydown=e=>{if(e.key==='Enter')run()};
+  if(role==='admin'||role==='viewer')repliesBoard($('rIn'));
+}
+/* replies routed to me — shown on top of today's list */
+async function myReplies(host,em){
+  try{const s=await getDocs(query(collection(db,'replies'),where('to','==',em),where('status','==','open')));if(s.empty)return;
+    const L=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.at?.toMillis?.()||0)-(b.at?.toMillis?.()||0));
+    const el=document.createElement('div');el.className='card';el.style.borderColor='var(--gold)';
+    el.innerHTML=`<div class="nm">📩 عملاء ردّوا ومحوّلين لك: ${L.length}</div><div class="sub">ردّوا على رقم الشركة — رد عليهم الأول.</div>`+L.map(r=>`<div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(r.n||r.p)}</b><div class="sub">حوّله ${esc(r.fromName||'')}${r.at?.toDate?' · '+esc(r.at.toDate().toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})):''}${r.note?' — '+esc(r.note):''}</div></div>${viewAs?'':`<a class="btn wa" href="https://wa.me/${esc(r.p)}" target="_blank" rel="noopener">${WA_SVG}</a><button class="btn g" type="button" data-rdone="${esc(r.id)}">تم الرد</button>`}</div>`).join('');
+    host.prepend(el);
+    el.querySelectorAll('[data-rdone]').forEach(b=>b.onclick=async()=>{const r=L.find(x=>x.id===b.dataset.rdone);try{await updateDoc(doc(db,'replies',r.id),{status:'done',doneAt:new Date().toISOString()});b.closest('.row').remove();toast('تمام ✓');
+      if(cache[r.p])logDialog(cache[r.p]);else{try{const x=await getDoc(doc(db,'customers',r.p));if(x.exists()){const c={id:x.id,...x.data()};cache[c.id]=c;logDialog(c)}}catch(e){}}}catch(e){toast('ما اتحفظش')}});
+  }catch(e){}
+}
+/* admin / viewer: routed replies today */
+async function repliesBoard(host){
+  try{const s=await getDocs(query(collection(db,'replies'),where('day','>=',addDays(-7))));const L=s.docs.map(d=>({id:d.id,...d.data()}));if(!L.length)return;
+    const reps=Object.entries(team.reps||{});
+    host.innerHTML=`<div class="card"><div class="nm">الردود المحوّلة · آخر 7 أيام</div><table style="margin-top:8px"><tr><th>الموظف</th><th>اتحوّل له</th><th>لسه ما ردّش</th><th>رد</th></tr>${reps.map(([e,n])=>{const m=L.filter(r=>r.to===e);return `<tr><td>${esc(n)}</td><td>${m.length}</td><td style="color:var(--red);font-weight:600">${m.filter(r=>r.status==='open').length}</td><td>${m.filter(r=>r.status==='done').length}</td></tr>`}).join('')}</table>
+    ${L.filter(r=>r.status==='open').map(r=>`<div class="sub" style="margin-top:6px">• ${esc(r.n||r.p)} → ${esc(r.toName||repName(r.to))} (من ${esc(r.fromName||'')})${r.note?' — '+esc(r.note):''}</div>`).join('')}</div>`}catch(e){}
 }
 
 /* ---------- reports ---------- */
@@ -457,7 +494,7 @@ async function custHistory(p,name){
 const CART_TPL=[{n:'تذكير بالسلة',t:'هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد. لاحظنا إن سلتك فيها {المنتجات} وما كمّلت الطلب. تحتاج مساعدة في الدفع أو الشحن؟ أنا بخدمتك.'},{n:'مساعدة في الطلب',t:'هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. طلبك ({المنتجات}) لسه محفوظ في السلة بقيمة {المبلغ} ر.س. إذا عندك أي استفسار عن المنتجات أو طريقة الدفع (تمارا، تابي، مدى) بلغني وأكمّل معك.'}];
 const CST={open:'مفتوحة',won:'اشترى ✓',lost:'ما اشترى'};
 let carts=[],cartFilter='open';
-function cartWa(k,i){const t=CART_TPL[i||0];const pr=(k.items||[]).slice(0,3).map(x=>x.n).join('، ');return `https://wa.me/${k.p}?text=${encodeURIComponent(t.t.replaceAll('{الاسم}',(k.n||'').split(' ')[0]).replaceAll('{المنتجات}',pr||'منتجاتنا').replaceAll('{المبلغ}',fmt(k.total)).replaceAll('{الموظف}',myName()))}`}
+function cartWa(k,i){const t=CART_TPL[i||0];const pr=(k.items||[]).slice(0,3).map(x=>x.n).join('، ');return `https://wa.me/${k.p}?text=${encodeURIComponent(sig(t.t.replaceAll('{الاسم}',(k.n||'').split(' ')[0]).replaceAll('{المنتجات}',pr||'منتجاتنا').replaceAll('{المبلغ}',fmt(k.total)).replaceAll('{الموظف}',myName())))}`}
 function cartAge(iso){const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/6e4));return m<60?`من ${m} دقيقة`:m<1440?`من ${Math.round(m/60)} ساعة`:`من ${Math.round(m/1440)} يوم`}
 async function viewCarts(){
   $('app').innerHTML='<div class="center">بنجيب السلات…</div>';
@@ -513,6 +550,7 @@ window.__syncCarts=async(data)=>{
     if(ex.exists()){b.set(ref,base,{merge:true})}
     else{let rep=null,recent=null;if(k.p){try{const cs=await getDoc(doc(db,'customers',k.p));if(cs.exists()){const cd=cs.data();if(reps.includes(cd.rep))rep=cd.rep;if(cd.lc&&cd.lc>=addDays(-7))recent={lc:cd.lc,st:cd.st||'',ln:cd.ln||''};b.set(cs.ref,{cartAt:ymd()},{merge:true});n++}}catch(e){}}
       if(!rep)rep=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rep]++;
+      if(k.p){b.set(doc(db,'owners',k.p),{rep,src:'cart',n:k.n||'',at:new Date().toISOString()},{merge:true});n++}
       b.set(ref,{...base,rep,st:'new',outcome:'open',lc:'',ln:'',...(recent?{recent}:{})});added++}
     if(++n>=400)await flush()}
   for(const [id,ord] of Object.entries(data.won||{})){b.set(doc(db,'carts',id),{outcome:'won',wonOrder:String(ord),wonAt:new Date().toISOString()},{merge:true});won++;if(++n>=400)await flush()}
@@ -524,7 +562,7 @@ window.__syncCarts=async(data)=>{
 /* ---------- customer satisfaction ---------- */
 const SAT_TPL=[{n:'سؤال عن الطلب',t:'هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد. حبينا نطمّن إن طلبك وصل بالسلامة، وش رأيك في {المنتج}؟ رأيك يهمنا جداً.'},{n:'طلب تقييم',t:'هلا {الاسم}\nشكراً لثقتك في أرض الأجداد 🌿 لو تكرّمت تقيّم تجربتك من 1 لـ 5، وإذا فيه أي ملاحظة على الطلب أو التوصيل قولي وأنا أتابعها بنفسي.'}];
 let fus=[],satFilter='due';
-function satWa(f,i){const t=SAT_TPL[i||0];return `https://wa.me/${f.p}?text=${encodeURIComponent(t.t.replaceAll('{الاسم}',(f.n||'').split(' ')[0]).replaceAll('{المنتج}',f.prod||'طلبك').replaceAll('{الموظف}',myName()))}`}
+function satWa(f,i){const t=SAT_TPL[i||0];return `https://wa.me/${f.p}?text=${encodeURIComponent(sig(t.t.replaceAll('{الاسم}',(f.n||'').split(' ')[0]).replaceAll('{المنتج}',f.prod||'طلبك').replaceAll('{الموظف}',myName())))}`}
 const stars=r=>'★'.repeat(r||0)+'☆'.repeat(5-(r||0));
 async function viewSat(){
   $('app').innerHTML='<div class="center">جاري التحميل…</div>';
@@ -536,7 +574,7 @@ function drawSat(){const all=fus;{const fus=repOf(all);return drawSat_(fus,all)}
 function drawSat_(fus,all){
   const today=ymd(),done=fus.filter(f=>f.status==='done'&&f.rating),avg=done.length?done.reduce((a,f)=>a+f.rating,0)/done.length:0;
   const happy=done.filter(f=>f.rating>=4).length,comp=fus.filter(f=>f.complaint&&f.complaintStatus!=='closed');
-  const due=fus.filter(f=>f.status==='open'&&f.due<=today).sort((a,b)=>a.due.localeCompare(b.due)),soon=fus.filter(f=>f.status==='open'&&f.due>today);
+  const due=fus.filter(f=>f.status==='open'&&f.due<=today).sort((a,b)=>a.due.localeCompare(b.due)),soon=fus.filter(f=>(f.status==='open'&&f.due>today)||f.status==='wait');
   const reps=Object.entries(team.reps||{});
   const byRep=role!=='rep'&&!viewAs&&!repSel&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>مستحقة</th><th>متأخرة</th><th>اتعملت</th><th>متوسط التقييم</th></tr>${reps.map(([e,n])=>{const m=fus.filter(f=>f.rep===e),d=m.filter(f=>f.status==='done'&&f.rating);return `<tr><td>${esc(n)}</td><td>${m.filter(f=>f.status==='open'&&f.due<=today).length}</td><td style="color:var(--red)">${m.filter(f=>f.status==='open'&&f.due<today).length}</td><td>${m.filter(f=>f.status!=='open').length}</td><td>${d.length?(d.reduce((a,f)=>a+f.rating,0)/d.length).toFixed(1)+' ★':'—'}</td></tr>`}).join('')}</table>`:'';
   const lists={due,soon,done:fus.filter(f=>f.status!=='open').sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||'')),comp};
@@ -551,8 +589,9 @@ function drawSat_(fus,all){
 }
 function satCard(f){
   const ini=(f.n||'؟').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join(''),late=f.status==='open'&&f.due<ymd();
-  return `<article class="cc${f.complaint&&f.complaintStatus!=='closed'?' isvip':''}"><div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(f.n||'عميل')}</div><div class="sub">${esc(f.c||'')} · طلب ${esc(f.order||'')} · ${esc(f.orderAt||'')}${role!=='rep'?' · '+esc(repName(f.rep||'')):''}</div></div><div class="cc-tags">${f.status==='done'?`<span class="tag ok" style="font-size:14px">${stars(f.rating)}</span>`:f.status==='noanswer'?'<span class="tag">ما ردّ</span>':late?`<span class="tag due">متأخرة ${daysSince(f.due)} يوم</span>`:`<span class="tag">${esc(f.due)}</span>`}</div></div>
+  return `<article class="cc${f.complaint&&f.complaintStatus!=='closed'?' isvip':''}"><div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(f.n||'عميل')}</div><div class="sub">${esc(f.c||'')} · طلب ${esc(f.order||'')} · ${esc(f.orderAt||'')}${role!=='rep'?' · '+esc(repName(f.rep||'')):''}</div></div><div class="cc-tags">${f.status==='done'?`<span class="tag ok" style="font-size:14px">${stars(f.rating)}</span>`:f.status==='noanswer'?'<span class="tag">ما ردّ</span>':f.status==='wait'?'<span class="tag">مستني يوصل الطلب</span>':late?`<span class="tag due">متأخرة ${daysSince(f.due)} يوم</span>`:`<span class="tag">${esc(f.due)}</span>`}</div></div>
   ${f.prod?`<div class="cc-prods" style="margin-top:8px"><span>${esc(f.prod)}</span></div>`:''}
+  ${f.status==='wait'?'<div class="sub" style="margin-top:8px">⏳ هيتحوّل لمستحق تلقائي أول ما الطلب يتعلّم «تم التوصيل» في سلة.</div>':''}
   ${f.status==='open'?`<div class="dl ${late?'bad':f.due===ymd()?'warn':''}">⏰ ${late?`كان المفروض يتسأل يوم ${esc(f.due)}`:f.due===ymd()?`النهارده قبل الساعة ${esc(deadlineInfo().end)}`:`معادها ${esc(f.due)}`}${f.tries?` · محاولة ${f.tries+1}`:''}</div>`:''}
   ${f.status==='done'?`<div class="cc-last">${f.onTime===false?'⚠️ التوصيل اتأخر · ':''}${f.asExpected===false?'⚠️ المنتج مش زي المتوقع · ':''}${esc(f.comment||'')}</div>`:''}
   ${f.complaint?`<div class="dl ${f.complaintStatus==='closed'?'':'bad'}">${f.complaintStatus==='closed'?'✓ الشكوى اتقفلت: '+esc(f.resolution||''):'⚠️ شكوى مفتوحة — محتاجة حل'}</div>`:''}
@@ -608,7 +647,7 @@ window.__upsertOrders=async(list)=>{
     else{rp=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rp]++;
       b.set(ref,{n:o.n||'—',c:o.c||'',e:o.e||'',o:1,s:Math.round(+o.total||0),x:0,ls:o.date,pr:(o.items||[]).slice(0,4).join('، '),cat:'',vip:false,seg:'عميل جديد',prio:9e6+created,rep:rp,st:'recent',next:addDays(45,new Date(o.date+'T00:00:00')),lc:'',ln:'',lastOrder:String(o.ref)});created++}
     if(++n>=400)await flush();
-    if(o.delivered!==false&&reps.includes(rp)){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);const fr=await getDoc(doc(db,'followups','r'+o.ref));if(!fx.exists()&&!fr.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:rp,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:addDays(7,new Date(o.date+'T00:00:00'))<ymd()?ymd():addDays(7,new Date(o.date+'T00:00:00')),type:'sat',status:'open',tries:0,src:'store'});fu++;if(++n>=400)await flush()}}
+    if(o.delivered!==false&&reps.includes(rp)){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);const fr=await getDoc(doc(db,'followups','r'+o.ref));if(fr.exists()&&fr.data().status==='wait'){b.update(fr.ref,{status:'open',due:ymd(),deliveredSeen:ymd()});fu++;if(++n>=400)await flush()}else if(!fx.exists()&&!fr.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:rp,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:ymd(),deliveredSeen:ymd(),type:'sat',status:'open',tries:0,src:'store'});fu++;if(++n>=400)await flush()}}
   }
   await flush();return {updated:upd,created,followups:fu};
 };
