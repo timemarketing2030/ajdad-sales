@@ -223,7 +223,7 @@ function followDialog(l,preset,after){
       if(st==='notint')Object.assign(lu,{status:'closed',closedAt:now});
       if(st==='sold')Object.assign(lu,{status:'won',order:ord,value:0,src:'rep',verified:false,wonAt:now,contact:cref.id});
       b.update(doc(db,'leads',l.id),lu);
-      if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:l.p,n:l.n||'',c:l.c||'',rep:em,order:ord,value:0,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
+      if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:l.p,n:l.n||'',c:l.c||'',rep:em,via:'cust',soldBy:em,order:ord,value:0,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
       await b.commit();Object.assign(l,lu);markLogged(l.p);bumpStats('follow',st==='sold');
       updateDoc(doc(db,'customers',l.p),{st:st==='noanswer'?'talked':st,lc:ymd(),ln:(note||'ما ردّش').slice(0,120),next:null}).catch(()=>{});
       $('dlg').close();toast(st==='sold'?'اتسجلت البيعة ✓':'اتسجلت المتابعة ✓');after&&after();
@@ -588,7 +588,7 @@ function logDialog(c,cart,opts){
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       if(cart)b.update(doc(db,'carts',cart.id),{st,next:next||'',lc:ymd(),ln:note.slice(0,120),...(cart.firstContact?{}:{firstContact:new Date().toISOString()}),...(st==='sold'?{repOrder:ord}:{})});
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
-      if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
+      if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,via:cart?'cart':'cust',soldBy:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
       if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
       await b.commit();markLogged(c.id);bumpStats(cart?'carts':'cust',st==='sold');
       if(!cart){try{const lb=writeBatch(db);leadWrite(lb,lref,ld,c,em,st,{when,wDay,note,ord,val,cid:cref.id});await lb.commit()}catch(e){console.warn('lead',e)}}
@@ -885,6 +885,7 @@ function drawSat_(fus,all){
 function satCard(f){
   const ini=(f.n||'؟').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join(''),late=f.status==='open'&&f.due<ymd();
   return `<article class="cc${f.complaint&&f.complaintStatus!=='closed'?' isvip':''}"><div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(f.n||'عميل')}</div><div class="sub">${esc(f.c||'')} · طلب ${esc(f.order||'')} · ${f.deliveredAt?'اتسلّم '+esc(new Date(f.deliveredAt).toLocaleDateString('ar-EG',{day:'numeric',month:'short'})):esc(f.orderAt||'')}${role!=='rep'?' · '+esc(repName(f.rep||'')):''}</div></div><div class="cc-tags">${f.status==='done'?`<span class="tag ok" style="font-size:14px">${stars(f.rating)}</span>`:f.status==='noanswer'?'<span class="tag">ما ردّ</span>':f.status==='wait'?'<span class="tag">مستني يوصل الطلب</span>':late?`<span class="tag due">متأخرة ${daysSince(f.due)} يوم</span>`:`<span class="tag">${esc(f.due)}</span>`}</div></div>
+  ${f.via?`<div style="margin-top:8px"><span class="tag" style="background:${f.via==='cart'?'#e3f2fd;color:#1565c0':'#e8f5e9;color:#2e7d32'};font-weight:700">${f.via==='cart'?'🛒 بيعة من سلة متروكة':'🔁 بيعة من العملاء القدام'} — ${esc(f.soldBy===(me&&me.email||'').toLowerCase()&&role==='rep'?'بيعتك انت':repName(f.soldBy||f.rep||''))}</span></div>`:''}
   ${f.prod?`<div class="cc-prods" style="margin-top:8px"><span>${esc(f.prod)}</span></div>`:''}
   ${f.assumed&&f.status==='open'?`<div class="dl warn" style="margin-top:8px">📦 حالته في سلة لسه «${esc(f.sallaStatus||'جاري التوصيل')}» من ${esc(f.orderAt||'')} — غالباً وصل. اسأله الأول «وصلك الطلب؟» ولو ماوصلش سجّلها شكوى.</div>`:''}
   ${f.status==='wait'?'<div class="sub" style="margin-top:8px">⏳ هيتحوّل لمستحق تلقائي تاني يوم ما المندوب يسلّم الطلب.</div>':''}
@@ -937,7 +938,7 @@ window.__upsertOrders=async(list)=>{
   const reps=Object.keys(team.reps||{});const load={};reps.forEach(r=>load[r]=0);
   let b=writeBatch(db),n=0,upd=0,created=0,fu=0;const flush=async()=>{if(n){await b.commit();b=writeBatch(db);n=0}};
   let won=0,ver=0;
-  for(const o of list){ if(!o.p)continue;
+  for(const o of list){ if(!o.p)continue;let seller=null,sVia='';
     /* match the order to the rep who was following this customer, and check every order number a rep typed:
        same customer? did the rep talk to them before the order? was the order within 7 days of the talk? not already claimed? */
     try{const ref_=String(o.ref),val_=Math.round(+o.total||0),items_=(o.items||[]).slice(0,4);
@@ -950,18 +951,18 @@ window.__upsertOrders=async(list)=>{
         if(mine[0]>oAt+GRACE)return 'before_contact';
         const lastBefore=mine.filter(t=>t<=oAt+GRACE).pop();if(oAt-lastBefore>W)return 'too_late';return 'ok'};
       const claimedBy=new Set();
-      for(const d of byOrd.docs){const x=d.data();if(x.check&&x.check!=='pending'&&x.value){continue}
+      for(const d of byOrd.docs){const x=d.data();if(x.check&&x.check!=='pending'&&x.value){if(x.verified&&!seller){seller=x.rep;sVia=x.cart?'cart':'cust'}continue}
         let r=judge(x.rep,x.p);if(r==='ok'&&[...claimedBy].some(e=>e!==x.rep))r='claimed';if(r==='ok')claimedBy.add(x.rep);
-        b.update(d.ref,{verified:r==='ok',check:r,checkedAt:new Date().toISOString(),value:val_,items:items_,orderAt:o.at||o.date});n++;if(r==='ok')ver++}
-      for(const d of leadsOrd.docs){const l=d.data();if(l.check&&l.check!=='pending'&&l.value)continue;
+        b.update(d.ref,{verified:r==='ok',check:r,checkedAt:new Date().toISOString(),value:val_,items:items_,orderAt:o.at||o.date});n++;if(r==='ok'){ver++;if(!seller){seller=x.rep;sVia=x.cart?'cart':'cust'}}}
+      for(const d of leadsOrd.docs){const l=d.data();if(l.check&&l.check!=='pending'&&l.value){if(l.verified&&!seller){seller=l.rep;sVia='cust'}continue}
         let r=judge(l.rep,l.p);if(r==='ok'&&[...claimedBy].some(e=>e!==l.rep))r='claimed';if(r==='ok')claimedBy.add(l.rep);
-        b.update(d.ref,{verified:r==='ok',check:r,verifiedAt:new Date().toISOString(),value:val_,items:items_,orderDate:o.date});n++}
+        b.update(d.ref,{verified:r==='ok',check:r,verifiedAt:new Date().toISOString(),value:val_,items:items_,orderDate:o.date});n++;if(r==='ok'&&!seller){seller=l.rep;sVia='cust'}}
       /* nobody typed this order: credit the rep whose follow-up window covers it (talked before the order, within the window) */
       if(!leadsOrd.size&&!byOrd.size)for(const d of leadsP.docs){const l=d.data();
         if(!['open','needproof','lost','noreply'].includes(l.status))continue;
         const start=Date.parse(l.firstAt||'')||Date.parse(l.from+'T00:00:00+03:00'),end=Date.parse(l.until+'T23:59:59+03:00');
         if(l.status!=='needproof'&&judge(l.rep,l.p)!=='ok')continue;
-        if(oAt>=start-GRACE&&oAt<=end){b.update(d.ref,{status:'won',order:ref_,value:val_,items:items_,src:'salla',verified:true,check:'ok',wonAt:new Date().toISOString(),orderDate:o.date});won++;n++;break}}
+        if(oAt>=start-GRACE&&oAt<=end){b.update(d.ref,{status:'won',order:ref_,value:val_,items:items_,src:'salla',verified:true,check:'ok',wonAt:new Date().toISOString(),orderDate:o.date});won++;n++;seller=l.rep;sVia='cust';break}}
       try{const fr_=await getDoc(doc(db,'followups','r'+ref_));if(fr_.exists()&&!fr_.data().value){b.update(fr_.ref,{value:val_,prod:items_[0]||''});n++}}catch(e){}
       if(n>=400)await flush()}catch(e){console.warn('match',e)}
     const ref=doc(db,'customers',o.p);const ex=await getDoc(ref);let rp;
@@ -973,7 +974,8 @@ window.__upsertOrders=async(list)=>{
     else{rp=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rp]++;
       b.set(ref,{n:o.n||'—',c:o.c||'',e:o.e||'',o:1,s:Math.round(+o.total||0),x:0,ls:o.date,pr:(o.items||[]).slice(0,4).join('، '),cat:'',vip:false,seg:'عميل جديد',prio:9e6+created,rep:rp,st:'recent',next:addDays(45,new Date(o.date+'T00:00:00')),lc:'',ln:'',lastOrder:String(o.ref)});created++}
     if(++n>=400)await flush();
-    if(o.delivered!==false&&reps.includes(rp)){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);const fr=await getDoc(doc(db,'followups','r'+o.ref));if(fr.exists()&&fr.data().status==='wait'){b.update(fr.ref,{status:'open',due:satDue(o),deliveredSeen:ymd(),...(o.deliveredAt?{deliveredAt:o.deliveredAt}:{})});fu++;if(++n>=400)await flush()}else if(!fx.exists()&&!fr.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:rp,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:satDue(o),deliveredSeen:ymd(),...(o.deliveredAt?{deliveredAt:o.deliveredAt}:{}),...(o.completedAt?{completedAt:o.completedAt}:{}),type:'sat',status:'open',tries:0,src:'store',...(o.assumed?{assumed:true,sallaStatus:o.status||''}:{})});fu++;if(++n>=400)await flush()}}
+    const satRep=seller&&reps.includes(seller)?seller:rp,via_=seller?{via:sVia,soldBy:seller}:{};
+    if(o.delivered!==false&&reps.includes(satRep)){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);const fr=await getDoc(doc(db,'followups','r'+o.ref));if(fr.exists()&&fr.data().status==='wait'){b.update(fr.ref,{status:'open',due:satDue(o),...(fr.data().via?{}:{via:fr.data().via||sVia||'cust',soldBy:fr.data().rep}),deliveredSeen:ymd(),...(o.deliveredAt?{deliveredAt:o.deliveredAt}:{})});fu++;if(++n>=400)await flush()}else if(!fx.exists()&&!fr.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:satRep,...via_,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:satDue(o),deliveredSeen:ymd(),...(o.deliveredAt?{deliveredAt:o.deliveredAt}:{}),...(o.completedAt?{completedAt:o.completedAt}:{}),type:'sat',status:'open',tries:0,src:'store',...(o.assumed?{assumed:true,sallaStatus:o.status||''}:{})});fu++;if(++n>=400)await flush()}}
   }
   b.set(doc(db,'config','sync'),{orders:new Date().toISOString()},{merge:true});n++;
   await flush();return {updated:upd,created,followups:fu,leadsWon:won,ordersVerified:ver};
