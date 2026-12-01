@@ -88,10 +88,18 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 @media (min-width:760px){.caps{grid-template-columns:repeat(4,1fr)}}
 .shotzone{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;border:2px dashed var(--gold,#b8862f);border-radius:14px;padding:18px 12px;margin-top:12px;cursor:pointer;background:#fbf5ea}
 .shotzone .ic{font-size:30px}.shotzone.got{border-style:solid;border-color:#2e7d32;background:#eef7ee}
+.side{position:fixed;inset:0;z-index:50;background:rgba(30,20,10,.45);display:flex;justify-content:flex-start}.side.hide{display:none}
+.sideIn{width:min(300px,82vw);height:100%;background:var(--bg,#f5efe6);padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 0 24px rgba(0,0,0,.25);overflow:auto}
+.sbtn{display:block;width:100%;text-align:start;padding:14px;border-radius:12px;border:1px solid var(--line);background:#fffdf8;font:inherit;font-size:16px;cursor:pointer}.sbtn.hide{display:none}
 </style>
 </head>
 <body>
-<header><div class="row"><div><h1>مبيعات أرض الأجداد</h1><div class="who" id="who"></div></div><button class="btn sp noprint hide" id="instBtn" type="button" style="background:#b8862f;color:#fff;border-color:#b8862f;min-height:38px">📲 ثبّت التطبيق</button><button class="btn noprint hide" id="bioBtn" type="button" style="background:#4a3020;color:#fff;border-color:#6b4a33;min-height:38px">🔒 البصمة</button><button class="btn noprint hide" id="outBtn" type="button" style="background:#4a3020;color:#fff;border-color:#6b4a33;min-height:38px">خروج</button></div></header>
+<header><div class="row"><div><h1>مبيعات أرض الأجداد</h1><div class="who" id="who"></div></div><button class="btn sp noprint hide" id="menuBtn" type="button" aria-label="القايمة" style="background:#4a3020;color:#fff;border-color:#6b4a33;min-height:40px;min-width:44px;font-size:20px">☰</button></div></header>
+<div id="side" class="side hide noprint" role="dialog" aria-label="القايمة"><div class="sideIn"><div class="row"><b id="sideWho" style="flex:1"></b><button class="btn" id="sideX" type="button" aria-label="إغلاق">✕</button></div>
+ <button class="sbtn hide" id="instBtn" type="button">📲 ثبّت التطبيق</button>
+ <button class="sbtn hide" id="sideNotice" type="button">⚠️ تعليمات رقم الواتساب</button>
+ <button class="sbtn hide" id="bioBtn" type="button">🔒 البصمة</button>
+ <button class="sbtn hide" id="outBtn" type="button" style="color:var(--red,#b3261e)">↩ تسجيل خروج</button></div></div>
 <main id="app"><div class="center">جاري التحميل…</div></main>
 <nav id="nav" class="hide noprint"></nav>
 
@@ -129,7 +137,7 @@ $('outBtn').onclick=()=>{try{sessionStorage.removeItem('ajdad_unl')}catch(e){}si
 $('bioBtn').onclick=()=>{if(lockOn()){if(confirmBio())disableBio()}else enableBio()};
 function confirmBio(){return true}
 onAuthStateChanged(auth,async u=>{
-  me=u;$('outBtn').classList.toggle('hide',!u);
+  me=u;$('outBtn').classList.toggle('hide',!u);$('menuBtn').classList.toggle('hide',!u);$('sideWho').textContent=u?u.email:'';
   if(!u){$('nav').classList.add('hide');$('bioBtn').classList.add('hide');$('who').textContent='';loginScreen();return}
   if(!u.emailVerified){$('app').innerHTML=`<div class="card center"><div class="nm">فعّل إيميلك الأول</div><p>بعتنا رسالة تفعيل على ${esc(u.email)}. افتحها ودوس على اللينك، وبعدين ارجع هنا ودوس "فعّلت".</p><div class="row" style="justify-content:center"><button class="btn p" id="vOk" type="button">فعّلت</button><button class="btn" id="vRe" type="button">ابعت الرسالة تاني</button></div><p class="sub">لو مش لاقيها شوف الـ Spam.</p></div>`;$('vOk').onclick=async()=>{await u.reload();if(auth.currentUser.emailVerified){await u.getIdToken(true);location.reload()}else toast('لسه مااتفعّلش')};$('vRe').onclick=async()=>{try{await sendEmailVerification(u);toast('اتبعتت')}catch(e){toast('استنى شوية وجرّب تاني')}};return}
   if(lockOn()&&!unlocked){return lockScreen()}
@@ -211,6 +219,18 @@ async function viewLeads(){
     $('app').querySelectorAll('[data-lv]').forEach(b=>b.onclick=async()=>{const l=get(b.dataset.lv);try{await updateDoc(doc(db,'leads',l.id),{status:'void',closedAt:new Date().toISOString()});L=L.filter(x=>x.id!==l.id);draw()}catch(e){toast('ما اتحفظش')}});
   };draw();
 }
+/* side menu */
+{const side=document.getElementById('side');const open=()=>{side.classList.remove('hide');const n=document.getElementById('sideNotice');n.classList.toggle('hide',!(team&&team.notice&&team.notice.text))};const close=()=>side.classList.add('hide');
+ document.getElementById('menuBtn').onclick=open;document.getElementById('sideX').onclick=close;side.onclick=e=>{if(e.target===side||e.target.closest('.sbtn'))close()};
+ document.getElementById('sideNotice').onclick=()=>showNotice(true)}
+/* back = one level up: every drill-down remembers where you came from (also the phone's back button) */
+let navStack=[];
+function pushNav(){navStack.push({tab,viewAs,hubSec});try{history.pushState({nav:navStack.length},'')}catch(e){}}
+function restoreNav(st){viewAs=st.viewAs;tab=st.tab;hubSec=st.hubSec;scrollTo(0,0);
+  [...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===tab));
+  ({today:viewToday,leads:viewLeads,carts:viewCarts,sat:viewSat,admin:viewAdmin,watch:viewWatch,search:viewSearch,report:viewReport,tl:()=>viewReport(true)}[tab]||viewToday)()}
+function navBack(){if(navStack.length){try{history.back()}catch(e){restoreNav(navStack.pop())}}else{go(role==='admin'?'admin':role==='viewer'?'watch':'today')}}
+addEventListener('popstate',()=>{if(navStack.length)restoreNav(navStack.pop())});
 /* team notice: shown once per version until the rep taps «فهمت», then stays as a short banner link */
 function noticeHtml(){const L=((team.notice||{}).text||'').split('\n').map(x=>x.trim()).filter(Boolean);return `<div class="nm" style="font-size:18px">⚠️ ${esc(L[0]||'')}</div><ul style="margin:10px 0 0;padding-inline-start:20px;line-height:1.9">${L.slice(1).map(x=>`<li>${esc(x.replace(/^[-•]\s*/,''))}</li>`).join('')}</ul>`}
 function showNotice(force){const n=team.notice;if(!n||!n.text||role==='admin'&&!force)return;const key='ajdad_notice_'+me.email.toLowerCase();
@@ -266,6 +286,7 @@ function loginScreen(){
   <label class="f">الإيميل<input id="inE" type="email" dir="ltr" autocomplete="username"></label>
   <label class="f">كلمة السر<div style="display:flex;gap:6px;align-items:stretch"><input id="inP" type="password" dir="ltr" autocomplete="current-password" style="flex:1;min-width:0"><button class="btn" id="inShow" type="button" aria-label="إظهار كلمة السر" style="min-width:76px">👁 إظهار</button></div></label>
   <button class="btn p" id="inL" type="button" style="width:100%;margin-top:10px">دخول</button>
+  <div class="sub" style="margin-top:10px;line-height:1.8">💡 عايز تدخل بالبصمة؟ بعد ما تدخل افتح القايمة ☰ ودوس «فعّل البصمة»، ومن غير ما تعمل تسجيل خروج هيفتح بالبصمة على طول. ولو الموبايل سألك «تحفظ كلمة السر؟» وافق، وبعد كده لما تدوس على خانة الإيميل هيملا بالبصمة.</div>
   <div class="row" style="margin-top:8px;justify-content:space-between"><button class="btn" id="inN" type="button">حساب جديد</button><button class="btn" id="inF" type="button">نسيت كلمة السر</button></div>
   <p class="sub" id="inM"></p></div>`;
   const msg=t=>$('inM').textContent=t,em=()=>$('inE').value.trim().toLowerCase(),pw=()=>$('inP').value;
@@ -299,7 +320,7 @@ function buildNav(){
   $('nav').innerHTML=t.map(([k,v])=>`<button type="button" data-t="${k}">${v}</button>`).join('');$('nav').classList.remove('hide');
   $('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 }
-function go(t){viewAs=null;tab=t;hubSec=null;{const el=document.getElementById('pendBar');if(el)drawPend(el)}[...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
+function go(t){viewAs=null;tab=t;hubSec=null;navStack=[];{const el=document.getElementById('pendBar');if(el)drawPend(el)}[...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));
   ({today:viewToday,leads:viewLeads,search:viewSearch,report:viewReport,admin:viewAdmin,watch:viewWatch,carts:viewCarts,sat:viewSat,tl:()=>viewReport(true)})[t]();scrollTo(0,0)}
 
 
@@ -371,12 +392,12 @@ function drawToday(){if(hubSec)return drawSec(hubSec);
    ${G.reps.length?`<button type="button" class="cap red wide" data-sec="reps"><span class="ic">📩</span><span class="t">عملاء ردّوا ومحوّلين لك</span><span class="n"><b>${G.reps.length}</b> — رد عليهم الأول</span></button>`:''}
    ${pendN?`<button type="button" class="cap ${over?'red':'gold'} wide" data-sec="pend"><span class="ic">${over?'⛔':'📨'}</span><span class="t">بعتّلهم ومستني تقريرهم</span><span class="n"><b>${pendN}</b>${over?` — منهم ${over} الدوام خلص عليهم`:' — تابع ردودهم واكتب التقرير'}</span></button>`:''}
    <div class="caps">${cap('sat','⭐','رضا العملاء',G.sat,'وصلهم طلبهم — ابدأ بيهم')}${cap('carts','🛒','السلات المتروكة',G.carts,'لسه كانوا على الموقع')}${cap('cust','👥','عملاء اليوم',G.cust,plan.late&&plan.late.length?`${plan.late.length} متأخر من أيام فاتت`:'',plan.late&&plan.late.length)}${cap('leads','🔁','متابعاتي',G.leads,needP?`${needP} محتاجين إثبات`:'خليك وراهم 3 أيام',needP)}</div>`;
-  $('app').querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{hubSec=b.dataset.sec;scrollTo(0,0);if(hubSec==='leads'){hubSec=null;if(viewAs)viewLeads();else go('leads');return}drawSec(hubSec)});
+  $('app').querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{pushNav();hubSec=b.dataset.sec;scrollTo(0,0);if(hubSec==='leads'){hubSec=null;tab='leads';viewLeads();return}drawSec(hubSec)});
   if($('hubNotice'))$('hubNotice').onclick=()=>showNotice(true);
   if(viewAs)bindPv();
   if(!hubD||hubD.em!==(viewAs||me.email.toLowerCase()))loadHub(true).then(()=>{if(tab==='today'&&!hubSec)drawToday()});
 }
-function secHead(t,sub){return `<div class="card noprint" style="position:sticky;top:0;z-index:5"><div class="row"><button type="button" class="btn" id="secBack">→ رجوع للمهام</button><div class="sp" style="text-align:end"><div class="nm">${t}</div>${sub?`<div class="sub">${sub}</div>`:''}</div></div></div>`}
+function secHead(t,sub){return `<div class="card noprint" style="position:sticky;top:0;z-index:5"><div class="row"><button type="button" class="btn" id="secBack">→ رجوع</button><div class="sp" style="text-align:end"><div class="nm">${t}</div>${sub?`<div class="sub">${sub}</div>`:''}</div></div></div>`}
 const divider=(t,n)=>`<div class="divider"><span>${t} · ${n}</span></div>`;
 async function refreshHub(){await loadHub(true);if(tab==='today')drawToday()}
 function drawSec(k){const G=hubGroups(),S=sentSet(),today=ymd(),done=new Set(plan.done||[]);let html='',bind=()=>{};
@@ -394,12 +415,12 @@ function drawSec(k){const G=hubGroups(),S=sentSet(),today=ymd(),done=new Set(pla
   else if(k==='pend'){html=secHead('📨 بعتّلهم ومستني تقريرهم',`${pend.length} عميل`)+'<div id="secPend"></div>';bind=()=>drawPend($('secPend'),true)}
   else if(k==='reps'){html=secHead('📩 عملاء ردّوا ومحوّلين لك','')+'<div id="secReps"></div>';bind=()=>myReplies($('secReps'),viewAs||me.email.toLowerCase())}
   $('app').innerHTML=(viewAs?pvBar('today'):'')+html;
-  $('secBack').onclick=()=>{hubSec=null;scrollTo(0,0);drawToday()};
+  $('secBack').onclick=navBack;
   bind();if(viewAs)bindPv();
 }
 /* admin preview of one rep: tabs for today / carts / satisfaction / report */
 function pvBar(cur,extra){return `<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b>${extra||''}<button class="btn sp" id="backAdm" type="button">رجوع</button></div><div class="row" style="margin-top:8px">${[['today','مهام اليوم'],['leads','متابعاته'],['carts','السلات'],['sat','رضا العملاء'],['rep','تقريره']].map(([k,v])=>`<button type="button" class="btn${cur===k?' p':''}" data-pv="${k}">${v}</button>`).join('')}</div></div>`}
-function bindPv(){$('backAdm').onclick=()=>{viewAs=null;go(role==='admin'?'admin':'watch')};
+function bindPv(){$('backAdm').onclick=navBack;
   $('app').querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{const k=b.dataset.pv;scrollTo(0,0);if(k==='today'){hubSec=null;viewToday()}else if(k==='leads')viewLeads();else if(k==='carts')viewCarts();else if(k==='sat')viewSat();else{const r=viewAs;viewAs=null;tab='admin-report';viewReport(true,r)}})}
 /* rep filter chips for admin/viewer on carts & satisfaction */
 let repSel='';
@@ -615,7 +636,7 @@ async function viewAdmin(){
     const LS={};try{const m30=addDays(-30);(await getDocs(collection(db,'leads'))).docs.forEach(d=>{const l=d.data();const t=LS[l.rep]=LS[l.rep]||{open:0,need:0,won:0,rev:0,lost:0,flag:0};if(l.status==='won'&&l.check&&l.check!=='ok')t.flag++;if(l.status==='open')t.open++;if(l.status==='needproof')t.need++;if(l.status==='won'&&(l.wonAt||'').slice(0,10)>=m30){t.won++;t.rev+=+l.value||0}if(['lost','noreply','closed'].includes(l.status)&&(l.closedAt||'').slice(0,10)>=m30)t.lost++})}catch(e){}
     const tdy={};cs.docs.forEach(d=>{const x=d.data();const t=tdy[x.rep]=tdy[x.rep]||{n:0,cart:0,sat:0};t.n++;if(x.cart)t.cart++;if(x.followup)t.sat++});
     $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div>${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}${t.flag?` · <b style="color:var(--red)">⚠️ ${t.flag} بيعة عليها ملاحظة — شوفها في المتابعات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
-    $('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{viewAs=b.dataset.as;tab='today';viewToday();scrollTo(0,0)});
+    $('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{pushNav();viewAs=b.dataset.as;tab='today';hubSec=null;viewToday();scrollTo(0,0)});
     $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
 }
