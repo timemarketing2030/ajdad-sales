@@ -92,6 +92,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 .sideIn{width:min(300px,82vw);height:100%;background:var(--bg,#f5efe6);padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 0 24px rgba(0,0,0,.25);overflow:auto}
 .sbtn{display:block;width:100%;text-align:start;padding:14px;border-radius:12px;border:1px solid var(--line);background:#fffdf8;font:inherit;font-size:16px;cursor:pointer}.sbtn.hide{display:none}
 .chatlink{color:inherit;text-decoration:none;display:block}.chatlink:active{opacity:.7}
+.fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.fchip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer}.fchip.on{background:var(--ink,#3b2a1a);color:#fff;border-color:transparent}.fchip.sold{border-color:#2e7d32;color:#2e7d32;font-weight:700}.fchip.sold.on{background:#2e7d32;color:#fff}
 </style>
 </head>
 <body>
@@ -187,8 +188,8 @@ const FST=[['talked','اتكلمنا — لسه بيفكر'],['interested','مه
 function leadCard(l,watch,who){const d=daysLeft(l);const tag=d<=0?'<span class="tag" style="background:var(--red);color:#fff">آخر يوم النهارده</span>':d===1?'<span class="tag">فاضل بكرة</span>':`<span class="tag">فاضل ${d} أيام</span>`;
   const done=(l.lastAt||'').slice(0,10)===ymd();
   return `<article class="cc${done?' done':''}"><div class="row"><a href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener" data-free="1" class="chatlink" style="flex:1;min-width:0"><div class="nm">${esc(l.n||l.p)} <span class="sub">↗</span></div><div class="sub">${esc(l.c||'')} · ${esc(ST[l.lastSt]||'تواصلت معاه')} · ${l.touches||1} مرة${who?who(l):''}</div></a>${done?'<span class="tag ok">اتابع النهارده ✓</span>':tag}</div>${l.lastNote?`<div class="sub" style="margin-top:6px">📝 ${esc(l.lastNote)}</div>`:''}
-  <div class="row" style="margin-top:8px"><a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG} المحادثة</a>${watch?'':`<button class="btn g" type="button" data-lf="${esc(l.id)}">اكتب المتابعة</button><button class="btn" type="button" data-lw="${esc(l.id)}">اشترى ✓</button>`}</div></article>`}
-function needRow(l,watch,who){return `<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><a href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener" data-free="1" class="chatlink" style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">${esc(l.c||'')} · ${esc(l.from)}${who?who(l):''} · افتح المحادثة ↗</div></a><a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG}</a>${watch?'':`<button class="btn g" type="button" data-lp="${esc(l.id)}">حط الإثبات</button><button class="btn" type="button" data-lv="${esc(l.id)}">ماكلمتوش</button>`}</div>`}
+  <div class="row" style="margin-top:8px"><a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG} المحادثة</a><button class="btn g" type="button" data-lf="${esc(l.id)}"${watch?' disabled':''}>اكتب المتابعة</button><button class="btn p" type="button" data-lw="${esc(l.id)}"${watch?' disabled':''}>💰 اشترى؟ حط رقم الطلب</button></div>${watch?'<div class="sub" style="margin-top:4px">الأزرار دي بيدوسها الموظف من عنده</div>':''}</article>`}
+function needRow(l,watch,who){return `<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><a href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener" data-free="1" class="chatlink" style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">${esc(l.c||'')} · ${esc(l.from)}${who?who(l):''} · افتح المحادثة ↗</div></a><a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG}</a><button class="btn g" type="button" data-lp="${esc(l.id)}"${watch?' disabled':''}>حط الإثبات / رقم الطلب</button><button class="btn" type="button" data-lv="${esc(l.id)}"${watch?' disabled':''}>ماكلمتوش</button></div>`}
 async function leadCust(l){if(cache[l.p])return cache[l.p];try{const x=await getDoc(doc(db,'customers',l.p));if(x.exists()){const c={id:x.id,...x.data()};cache[c.id]=c;return c}}catch(e){}return {id:l.p,n:l.n,c:l.c}}
 function bindLeads(root,L,after){const get=id=>L.find(l=>l.id===id);
   root.querySelectorAll('[data-lf]').forEach(b=>b.onclick=()=>followDialog(get(b.dataset.lf),null,after));
@@ -199,13 +200,15 @@ function bindLeads(root,L,after){const get=id=>L.find(l=>l.id===id);
 function followDialog(l,preset,after){
   $('dlgBody').innerHTML=`<div class="row"><div><div class="nm">${esc(l.n||l.p)}</div><div class="sub">${esc(l.c||'')} · ${esc(ST[l.lastSt]||'تواصلت معاه')}${l.lastNote?' — '+esc(l.lastNote):''}</div></div><button class="btn sp" value="x" type="submit">إغلاق</button></div>
   <a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener" style="width:100%;margin-top:10px">${WA_SVG} افتح المحادثة وشوف وصلت لفين</a>
-  <label class="f">العميل وصل لإيه؟<select id="fSt">${FST.map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
-  <label class="f hide" id="fOrdW">رقم الطلب في سلة (إجباري)<input id="fOrd" inputmode="numeric" placeholder="302799589"></label>
+  <div class="f">العميل وصل لإيه؟<input type="hidden" id="fSt" value="talked"><div class="fchips" id="fChips">${FST.map(([k,v])=>`<button type="button" class="fchip${k==='sold'?' sold':''}" data-v="${k}">${k==='sold'?'💰 اشترى':v}</button>`).join('')}</div></div>
+  <label class="f" id="fOrdW">💰 لو اشترى: رقم الطلب في سلة<input id="fOrd" inputmode="numeric" placeholder="مثال: 302799589"><span class="sub" style="font-weight:400">كتابة الرقم بتسجّلها بيعة — والقيمة والمنتجات بنسحبها من سلة</span></label>
   <label class="f">لقيت إيه؟ (التقرير)<textarea id="fNote" rows="3" placeholder="مثال: لسه ماردّش على العرض، قال هيطلب بعد الراتب."></textarea></label>
   <label class="shotzone" id="fZone" style="padding:12px"><input id="fShot" type="file" accept="image/*" hidden><span class="ic">📷</span><b>سكرين شوت (اختياري)</b></label><img id="fPrev" class="shot hide" alt="">
   <button class="btn p" id="fSave" type="button" style="width:100%;margin-top:12px">حفظ المتابعة</button><p class="sub" id="fMsg"></p>`;
-  let shot=null;if(preset)$('fSt').value=preset;
-  const upd=()=>$('fOrdW').classList.toggle('hide',$('fSt').value!=='sold');$('fSt').onchange=upd;upd();
+  let shot=null;
+  const setSt=v=>{$('fSt').value=v;$('fChips').querySelectorAll('.fchip').forEach(c=>c.classList.toggle('on',c.dataset.v===v));if(v==='sold')$('fOrd').focus()};
+  $('fChips').querySelectorAll('.fchip').forEach(c=>c.onclick=()=>setSt(c.dataset.v));setSt(preset||'talked');
+  $('fOrd').oninput=()=>{if($('fOrd').value.replace(/\D/g,'').length>=6&&$('fSt').value!=='sold')setSt('sold')};
   $('fShot').onchange=async()=>{const f=$('fShot').files[0];if(!f)return;try{shot=await compress(f);$('fPrev').src=shot;$('fPrev').classList.remove('hide');$('fZone').classList.add('got')}catch(e){shot=null}};
   $('dlgBody').onpaste=async e=>{const it=[...(e.clipboardData||{}).items||[]].find(x=>x.type.startsWith('image/'));if(it){try{shot=await compress(it.getAsFile());$('fPrev').src=shot;$('fPrev').classList.remove('hide');$('fZone').classList.add('got')}catch(_){}}};
   $('fSave').onclick=async()=>{const st=$('fSt').value,note=$('fNote').value.trim().slice(0,1500),ord=$('fOrd').value.replace(/\D/g,'');
