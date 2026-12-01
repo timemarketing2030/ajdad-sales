@@ -355,6 +355,13 @@ function lockScreen(){
   $('ulk').onclick=go2;$('ulkOut').onclick=()=>signOut(auth);go2();
 }
 /* ---------- nav ---------- */
+/* admin previews the read-only viewer dashboard (Abu Fahd) exactly as he sees it */
+let realRole=null,viewerName='';
+function previewViewer(e){realRole=role;role='viewer';viewerName=(team.viewers||{})[e]||'المتابع';buildNav();
+  let bar=document.getElementById('vwBar');if(!bar){bar=document.createElement('div');bar.id='vwBar';bar.className='noprint';bar.style.cssText='position:sticky;top:0;z-index:30;background:#3b2416;color:#fff;padding:8px 12px;display:flex;gap:8px;align-items:center';$('app').before(bar)}
+  bar.innerHTML=`<span style="flex:1">👁 بتشوف لوحة ${esc(viewerName)} زي ما بيشوفها</span><button class="btn" type="button" id="vwExit" style="background:#fff">رجوع للإدارة</button>`;
+  $('vwExit').onclick=exitViewer;go('watch')}
+function exitViewer(){if(!realRole)return;role=realRole;realRole=null;document.getElementById('vwBar')?.remove();buildNav();go('admin')}
 function buildNav(){
   let t=[['today','المهام'],['leads','متابعاتي'],['report','تقريري'],['search','عميل رد؟']];if(role==='admin')t=[['admin','الإدارة'],['watch','المتابعة'],['leads','المتابعات'],['carts','السلات'],['sat','رضا العملاء'],['search','عميل رد؟']];if(role==='viewer')t=[['watch','المتابعة'],['leads','المتابعات'],['carts','السلات'],['sat','رضا العملاء'],['tl','سجل التواصل']];
   $('nav').innerHTML=t.map(([k,v])=>`<button type="button" data-t="${k}">${v}</button>`).join('');$('nav').classList.remove('hide');
@@ -640,7 +647,7 @@ function drawReport(rows,admin){
 /* ---------- admin ---------- */
 async function viewAdmin(){
   const reps=Object.entries(team.reps||{}),today=ymd();
-  $('app').innerHTML=`<div class="card"><div class="nm">النهارده ${today}</div><div id="aToday" class="sub">جاري التحميل…</div></div>
+  $('app').innerHTML=`<div class="card"><div class="nm">النهارده ${today}</div><div id="aToday" class="sub">جاري التحميل…</div></div>${Object.keys(team.viewers||{}).length?`<div class="card"><div class="nm">لوحة المتابعة</div><div class="sub">شوف اللي بيشوفه بالظبط — قراية بس من غير أي تعديل.</div>${Object.entries(team.viewers||{}).map(([e,n])=>`<div class="row" style="margin-top:8px"><b style="flex:1">${esc(n)}</b><button class="btn p" type="button" data-asv="${esc(e)}">افتح لوحته</button></div>`).join('')}</div>`:''}
   <div class="card"><div class="row"><button class="btn p" id="aRep" type="button">تقرير الفريق</button></div></div>
   <details class="card"><summary class="nm">الفريق والإعدادات</summary>
     <label class="f">إيميلات الإدارة (واحد في كل سطر)<textarea id="aAdm" rows="2" dir="ltr">${esc((team.admins||[]).join('\n'))}</textarea></label>
@@ -681,7 +688,7 @@ async function viewAdmin(){
     const LS={};try{const m30=addDays(-30);(await getDocs(collection(db,'leads'))).docs.forEach(d=>{const l=d.data();const t=LS[l.rep]=LS[l.rep]||{open:0,need:0,won:0,rev:0,lost:0,flag:0};if(l.status==='won'&&l.check&&l.check!=='ok')t.flag++;if(l.status==='open')t.open++;if(l.status==='needproof')t.need++;if(l.status==='won'&&(l.wonAt||'').slice(0,10)>=m30){t.won++;t.rev+=+l.value||0}if(['lost','noreply','closed'].includes(l.status)&&(l.closedAt||'').slice(0,10)>=m30)t.lost++})}catch(e){}
     const tdy={};cs.docs.forEach(d=>{const x=d.data();const t=tdy[x.rep]=tdy[x.rep]||{n:0,cart:0,sat:0};t.n++;if(x.cart)t.cart++;if(x.followup)t.sat++});
     $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div>${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}${t.flag?` · <b style="color:var(--red)">⚠️ ${t.flag} بيعة عليها ملاحظة — شوفها في المتابعات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
-    $('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{pushNav();viewAs=b.dataset.as;tab='today';hubSec=null;viewToday();scrollTo(0,0)});
+    $('app').querySelectorAll('[data-asv]').forEach(b=>b.onclick=()=>previewViewer(b.dataset.asv));$('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{pushNav();viewAs=b.dataset.as;tab='today';hubSec=null;viewToday();scrollTo(0,0)});
     $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
 }
