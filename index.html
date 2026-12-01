@@ -169,11 +169,11 @@ function leadWrite(b,ref,ld,c,em,st,x){
     b.set(ref,{...base,from:x.wDay,until:addDays(leadWin(),new Date(x.wDay+'T00:00:00')),status:'open',touches:1,firstAt:x.when,lastAt:x.when,lastNote:x.note.slice(0,200),lastSt:st,src:'rep'});return}
   if(live)b.update(ref,{status:st==='noanswer'?'noreply':'closed',closedAt:new Date().toISOString(),lastAt:x.when,lastNote:x.note.slice(0,200),lastSt:st});
 }
-const CHECK={ok:'اتأكد من سلة ✓',other_customer:'⚠️ رقم الطلب لعميل تاني',before_contact:'⚠️ الطلب اتعمل قبل التواصل',too_late:'⚠️ الطلب بعد التواصل بأكتر من 7 أيام',claimed:'⚠️ الطلب محسوب لموظف تاني',no_contact:'⚠️ مفيش تواصل مسجّل قبله'};
+const CHECK={ok:'اتأكد من سلة ✓',other_customer:'⚠️ رقم الطلب لعميل تاني',before_contact:'⚠️ الطلب اتعمل قبل التواصل',too_late:'⚠️ اشترى بعد فترة المتابعة (72 ساعة)',claimed:'⚠️ الطلب محسوب لموظف تاني',no_contact:'⚠️ مفيش تواصل مسجّل قبله'};
 function checkTag(x){if(x.check&&x.check!=='ok')return `<span class="tag" style="background:var(--red);color:#fff">${CHECK[x.check]||'⚠️ فيه ملاحظة'}</span>`;if(x.verified)return `<span class="tag" style="background:#2e7d32;color:#fff">${CHECK.ok}</span>`;
   const t=Date.parse(x.wonAt||'')||0;return t&&Date.now()-t>3*864e5?'<span class="tag" style="background:var(--red);color:#fff">⚠️ الرقم مش لاقيينه في سلة</span>':'<span class="tag">مستني تأكيد سلة</span>'}
 const daysLeft=l=>{const d=Math.round((Date.parse(l.until+'T00:00:00')-Date.parse(ymd()+'T00:00:00'))/864e5);return d};
-let leadRep='';
+let leadRep='',leadF='all',leadQ='';
 async function viewLeads(){
   $('app').innerHTML='<div class="center">جاري التحميل…</div>';
   const em=me.email.toLowerCase(),watch=role!=='rep';
@@ -192,10 +192,15 @@ async function viewLeads(){
     const who=l=>watch?` · ${esc(l.repName||repName(l.rep))}`:'';
     const needH=need.length?`<div class="card" style="border-color:var(--red)"><div class="nm">✍️ كلّمتهم قبل كده ومحتاجين إثبات: ${need.length}</div><div class="sub">حط سكرين شوت المحادثة بوقتها، ولو اشترى اختار «اشترى» واكتب رقم الطلب.</div>${need.map(l=>`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">${esc(l.c||'')} · ${esc(l.from)}${who(l)}</div></div>${watch?'':`<button class="btn g" type="button" data-lp="${esc(l.id)}">حط الإثبات</button><button class="btn" type="button" data-lv="${esc(l.id)}">ماكلمتوش</button>`}</div>`).join('')}</div>`:'';
     const card=l=>{const d=daysLeft(l);const tag=d<=0?'<span class="tag" style="background:var(--red);color:#fff">آخر يوم النهارده</span>':d===1?'<span class="tag">فاضل بكرة</span>':`<span class="tag">فاضل ${d} أيام</span>`;
-      return `<article class="cc"><div class="row"><div style="flex:1;min-width:0"><div class="nm">${esc(l.n||l.p)}</div><div class="sub">${esc(l.c||'')} · اتكلم ${esc(l.from)} · ${l.touches||1} مرة${who(l)}</div></div>${tag}</div>${l.lastNote?`<div class="sub" style="margin-top:6px">📝 ${esc(l.lastNote)}</div>`:''}
+      return `<article class="cc"><div class="row"><div style="flex:1;min-width:0"><div class="nm">${esc(l.n||l.p)}</div><div class="sub">${esc(l.c||'')} · ${esc(ST[l.lastSt]||'تواصلت معاه')} · ${l.touches||1} مرة${who(l)}</div></div>${tag}</div>${l.lastNote?`<div class="sub" style="margin-top:6px">📝 ${esc(l.lastNote)}</div>`:''}
       ${watch?'':`<div class="row" style="margin-top:8px"><a class="btn wa" data-k="lead" data-n="${esc(l.n||'')}" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG}</a><button class="btn" type="button" data-lf="${esc(l.id)}">تابعت تاني</button><button class="btn g" type="button" data-lw="${esc(l.id)}">اشترى ✓</button><button class="btn" type="button" data-lx="${esc(l.id)}">مش مهتم</button></div>`}</article>`};
     const wonH=won.length?`<div class="card"><div class="nm">اشتروا · آخر 30 يوم</div>${won.map(l=>`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">طلب ${esc(l.order||'—')} · ${l.value?fmt(+l.value)+' ر.س':'القيمة هتتسحب من سلة'} · ${esc((l.wonAt||'').slice(0,10))}${who(l)}</div></div>${checkTag(l)}</div>`).join('')}</div>`:'';
-    $('app').innerHTML=chips+head+needH+(open.length?`<div class="sub" style="margin:6px 4px">مفتوحة — الأقرب يخلص الأول</div>`+open.map(card).join(''):'<div class="card sub">مفيش متابعات مفتوحة دلوقتي.</div>')+wonH;
+    const F_=[['all','الكل',open],['last','آخر يوم',open.filter(l=>daysLeft(l)<=0)],['interested','مهتم',open.filter(l=>l.lastSt==='interested')],['later','يتواصل لاحقاً',open.filter(l=>l.lastSt==='later')],['talked','تواصلت معاه',open.filter(l=>!l.lastSt||l.lastSt==='talked')],['today','كلّمته النهارده',open.filter(l=>(l.lastAt||'').slice(0,10)===ymd())]];
+    const q=leadQ.trim(),qd=q.replace(/\D/g,'');let shown=(F_.find(f=>f[0]===leadF)||F_[0])[2];if(q)shown=shown.filter(l=>(l.n||'').includes(q)||(qd.length>=3&&String(l.p).includes(qd)));
+    const bar=open.length?`<div class="card noprint" style="position:sticky;top:0;z-index:4;padding:10px"><input id="lQ" placeholder="🔎 دوّر بالاسم أو الرقم" value="${esc(leadQ)}" style="width:100%;margin-bottom:8px"><div class="row" style="gap:6px;flex-wrap:wrap">${F_.map(([k,v,a])=>`<button type="button" class="btn${leadF===k?' p':''}" data-lfil="${k}">${v} <span style="opacity:.75">${a.length}</span></button>`).join('')}</div></div>`:'';
+    $('app').innerHTML=chips+head+needH+bar+(open.length?(shown.map(card).join('')||'<div class="card sub center">مفيش عملاء هنا.</div>'):'<div class="card sub center">مفيش متابعات مفتوحة دلوقتي.</div>')+wonH;
+    $('app').querySelectorAll('[data-lfil]').forEach(b=>b.onclick=()=>{leadF=b.dataset.lfil;draw()});
+    if($('lQ')){$('lQ').oninput=()=>{leadQ=$('lQ').value;const pos=$('lQ').selectionStart;draw();$('lQ').focus();try{$('lQ').setSelectionRange(pos,pos)}catch(e){}}}
     $('app').querySelectorAll('[data-lr]').forEach(b=>b.onclick=()=>{leadRep=b.dataset.lr;draw()});
     const get=id=>L.find(l=>l.id===id);
     const cust=async l=>{if(cache[l.p])return cache[l.p];const x=await getDoc(doc(db,'customers',l.p));if(!x.exists())return {id:l.p,n:l.n,c:l.c};const c={id:x.id,...x.data()};cache[c.id]=c;return c};
@@ -819,7 +824,7 @@ window.__upsertOrders=async(list)=>{
     /* match the order to the rep who was following this customer, and check every order number a rep typed:
        same customer? did the rep talk to them before the order? was the order within 7 days of the talk? not already claimed? */
     try{const ref_=String(o.ref),val_=Math.round(+o.total||0),items_=(o.items||[]).slice(0,4);
-      const oAt=o.at?Date.parse(o.at):Date.parse(o.date+'T23:59:59+03:00');const W=7*864e5,GRACE=15*6e4;
+      const oAt=o.at?Date.parse(o.at):Date.parse(o.date+'T23:59:59+03:00');const W=leadWin()*864e5,GRACE=15*6e4; /* bought within the follow-up window (72h) after talking = the rep's sale */
       const tOf=x=>Date.parse(x.when||'')||(x.at&&x.at.toMillis?x.at.toMillis():0)||Date.parse((x.day||'')+'T12:00:00+03:00')||0;
       const [byP,byOrd,leadsP,leadsOrd]=await Promise.all([getDocs(query(collection(db,'contacts'),where('p','==',o.p))),getDocs(query(collection(db,'contacts'),where('order','==',ref_))),getDocs(query(collection(db,'leads'),where('p','==',o.p))),getDocs(query(collection(db,'leads'),where('order','==',ref_)))]);
       const talks=byP.docs.map(d=>d.data());
