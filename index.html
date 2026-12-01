@@ -150,7 +150,7 @@ const leadWin=()=>Math.max(1,+(team.leadDays||3));
 const leadId=(p,em)=>p+'__'+em.replace(/[^a-z0-9]/gi,'_');
 function leadWrite(b,ref,ld,c,em,st,x){
   const base={p:c.id,n:c.n||'',c:c.c||'',rep:em,repName:myName()};
-  if(st==='sold'){b.set(ref,{...base,...(ld||{from:x.wDay,until:addDays(leadWin(),new Date(x.wDay+'T00:00:00'))}),status:'won',order:x.ord,value:x.val,invoice:true,src:'rep',verified:false,wonAt:new Date().toISOString(),lastAt:x.when,lastNote:x.note.slice(0,200),touches:((ld&&ld.touches)||0)+1,contact:x.cid});return}
+  if(st==='sold'){b.set(ref,{...base,...(ld||{from:x.wDay,until:addDays(leadWin(),new Date(x.wDay+'T00:00:00'))}),status:'won',order:x.ord,value:0,src:'rep',verified:false,wonAt:new Date().toISOString(),lastAt:x.when,lastNote:x.note.slice(0,200),touches:((ld&&ld.touches)||0)+1,contact:x.cid});return}
   const live=ld&&['open','needproof'].includes(ld.status);
   if(LEAD_ST.includes(st)){
     if(live&&ld.status==='open'){b.update(ref,{touches:(ld.touches||0)+1,lastAt:x.when,lastNote:x.note.slice(0,200),lastSt:st});return}
@@ -180,7 +180,7 @@ async function viewLeads(){
     const card=l=>{const d=daysLeft(l);const tag=d<=0?'<span class="tag" style="background:var(--red);color:#fff">آخر يوم النهارده</span>':d===1?'<span class="tag">فاضل بكرة</span>':`<span class="tag">فاضل ${d} أيام</span>`;
       return `<article class="cc"><div class="row"><div style="flex:1;min-width:0"><div class="nm">${esc(l.n||l.p)}</div><div class="sub">${esc(l.c||'')} · اتكلم ${esc(l.from)} · ${l.touches||1} مرة${who(l)}</div></div>${tag}</div>${l.lastNote?`<div class="sub" style="margin-top:6px">📝 ${esc(l.lastNote)}</div>`:''}
       ${watch?'':`<div class="row" style="margin-top:8px"><a class="btn wa" data-k="lead" data-n="${esc(l.n||'')}" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG}</a><button class="btn" type="button" data-lf="${esc(l.id)}">تابعت تاني</button><button class="btn g" type="button" data-lw="${esc(l.id)}">اشترى ✓</button><button class="btn" type="button" data-lx="${esc(l.id)}">مش مهتم</button></div>`}</article>`};
-    const wonH=won.length?`<div class="card"><div class="nm">اشتروا · آخر 30 يوم</div>${won.map(l=>`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">طلب ${esc(l.order||'—')} · ${fmt(+l.value||0)} ر.س · ${esc((l.wonAt||'').slice(0,10))}${who(l)}</div></div>${l.verified?'<span class="tag" style="background:var(--green,#2e7d32);color:#fff">اتأكد من سلة ✓</span>':l.src==='salla'?'<span class="tag">سلة سجّلته</span>':'<span class="tag">مستني تأكيد سلة</span>'}</div>`).join('')}</div>`:'';
+    const wonH=won.length?`<div class="card"><div class="nm">اشتروا · آخر 30 يوم</div>${won.map(l=>`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">طلب ${esc(l.order||'—')} · ${l.value?fmt(+l.value)+' ر.س':'القيمة هتتسحب من سلة'} · ${esc((l.wonAt||'').slice(0,10))}${who(l)}</div></div>${l.verified?'<span class="tag" style="background:var(--green,#2e7d32);color:#fff">اتأكد من سلة ✓</span>':l.src==='salla'?'<span class="tag">سلة سجّلته</span>':'<span class="tag">مستني تأكيد سلة</span>'}</div>`).join('')}</div>`:'';
     $('app').innerHTML=chips+head+needH+(open.length?`<div class="sub" style="margin:6px 4px">مفتوحة — الأقرب يخلص الأول</div>`+open.map(card).join(''):'<div class="card sub">مفيش متابعات مفتوحة دلوقتي.</div>')+wonH;
     $('app').querySelectorAll('[data-lr]').forEach(b=>b.onclick=()=>{leadRep=b.dataset.lr;draw()});
     const get=id=>L.find(l=>l.id===id);
@@ -374,8 +374,7 @@ function logDialog(c,cart,opts){
   <label class="f">رسالة الواتساب<select id="lTpl">${tpls.map((t,i)=>`<option value="${i}">${esc(t.n)}</option>`).join('')}</select></label>
   <div class="row" style="margin-top:8px"><a class="btn wa" id="lWa" data-k="${cart?'cart':'cust'}" data-ref="${cart?esc(cart.id):''}" data-n="${esc(c.n||'')}" href="${wa()}" target="_blank" rel="noopener">فتح واتساب</a></div>
   <label class="f">النتيجة<select id="lSt">${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
-  <div id="lOrdW"><div class="row"><label class="f" style="flex:1">رقم الطلب في سلة (إجباري)<input id="lOrd" inputmode="numeric" placeholder="302799589"></label><label class="f" style="flex:1">قيمة الطلب ر.س (إجباري)<input id="lVal" inputmode="decimal" placeholder="250"></label></div>
-   <label class="f">صورة الفاتورة (إجباري)<input id="lInv" type="file" accept="image/*"></label><img id="lInvPrev" class="shot hide" alt="الفاتورة"></div>
+  <div id="lOrdW"><label class="f">رقم الطلب في سلة (إجباري) — القيمة والمنتجات بتتسحب من سلة لوحدها<input id="lOrd" inputmode="numeric" placeholder="302799589"></label></div>
   <label class="f">وقت التواصل الفعلي (لو كلمته قبل كده غيّره)<input id="lWhen" type="datetime-local"></label>
   <label class="f">موعد المتابعة الجاي<input id="lNext" type="date"></label>
   <label class="f">إثبات التواصل — سكرين شوت من المحادثة (إجباري)<input id="lShot" type="file" accept="image/*"></label>
@@ -385,10 +384,9 @@ function logDialog(c,cart,opts){
   <label class="f">سبب عدم الشراء / اعتراض العميل<select id="lObj">${OBJ.map(o=>`<option value="${o}">${o||'— مفيش —'}</option>`).join('')}</select></label>
   <button class="btn p" id="lSave" type="button" style="width:100%;margin-top:12px">حفظ التواصل</button>
   <p class="sub" id="lMsg"></p>`;
-  let shot=null,inv=null;
+  let shot=null;
   {const d=new Date(opts&&opts.when?opts.when:Date.now());d.setMinutes(d.getMinutes()-d.getTimezoneOffset());$('lWhen').value=d.toISOString().slice(0,16);
    const mn=new Date(Date.now()-7*864e5);mn.setMinutes(mn.getMinutes()-mn.getTimezoneOffset());$('lWhen').min=mn.toISOString().slice(0,16)}
-  $('lInv').onchange=async()=>{const f=$('lInv').files[0];if(!f)return;try{inv=await compress(f);$('lInvPrev').src=inv;$('lInvPrev').classList.remove('hide')}catch(e){inv=null;$('lMsg').textContent='صورة الفاتورة مش مقروءة.'}};
   if(opts&&opts.st)$('lSt').value=opts.st;
   const upd=()=>{const st=$('lSt').value;$('lOrdW').classList.toggle('hide',st!=='sold');$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):''};
   $('lSt').onchange=upd;upd();
@@ -399,10 +397,8 @@ function logDialog(c,cart,opts){
     const st=$('lSt').value,ord=$('lOrd').value.replace(/\D/g,''),note=$('lNote').value.trim().slice(0,1500),next=$('lNext').value,interest=$('lInt').value.trim().slice(0,200),objection=$('lObj').value;
     if(note.length<15&&!['noanswer','wrong'].includes(st))return $('lMsg').textContent='اكتب تقرير المحادثة: العميل قال إيه وإنت رديت بإيه (سطر على الأقل).';
     if(!shot)return $('lMsg').textContent='لازم ترفع سكرين شوت من المحادثة.';
-    const val=+($('lVal').value||'').replace(/[^\d.]/g,'')||0,tplName=(tpls[+$('lTpl').value]||{}).n||'';
-    if(st==='sold'&&ord.length<5)return $('lMsg').textContent='اكتب رقم الطلب من سلة.';
-    if(st==='sold'&&!val)return $('lMsg').textContent='اكتب قيمة الطلب.';
-    if(st==='sold'&&!inv)return $('lMsg').textContent='ارفع صورة الفاتورة.';
+    const val=0,tplName=(tpls[+$('lTpl').value]||{}).n||'';
+    if(st==='sold'&&!/^\d{6,12}$/.test(ord))return $('lMsg').textContent='اكتب رقم الطلب من سلة صح (أرقام بس، زي 302799589).';
     const whenD=new Date($('lWhen').value||Date.now());if(isNaN(whenD)||whenD>new Date(Date.now()+6e4))return $('lMsg').textContent='وقت التواصل مش مظبوط.';
     const when=whenD.toISOString(),wDay=ymd(whenD);
     $('lSave').disabled=true;$('lMsg').textContent='جاري الحفظ…';
@@ -413,7 +409,6 @@ function logDialog(c,cart,opts){
       const lref=doc(db,'leads',leadId(c.id,em));let ld=null;if(!cart){try{const x=await getDoc(lref);if(x.exists())ld=x.data()}catch(e){}}
       b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),when,day:ymd(),st,order:ord,verified:false,next:next||'',note,interest,objection,value:st==='sold'?val:0,tpl:tplName,hasProof:true,...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
-      if(st==='sold')b.set(doc(db,'proofs','inv_'+cref.id),{rep:em,proof:inv});
       if(cart)b.update(doc(db,'carts',cart.id),{st,next:next||'',lc:ymd(),ln:note.slice(0,120),...(cart.firstContact?{}:{firstContact:new Date().toISOString()}),...(st==='sold'?{repOrder:ord}:{})});
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
       if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
@@ -757,9 +752,11 @@ window.__upsertOrders=async(list)=>{
     /* match the order to the rep who was following this customer, and confirm order numbers reps typed */
     try{const ref_=String(o.ref);const ls_=await getDocs(query(collection(db,'leads'),where('p','==',o.p)));
       for(const d of ls_.docs){const l=d.data();
-        if(l.status==='won'&&String(l.order||'')===ref_&&!l.verified){b.update(d.ref,{verified:true,verifiedAt:new Date().toISOString()});ver++;n++}
+        if(l.status==='won'&&String(l.order||'')===ref_&&!l.verified){b.update(d.ref,{verified:true,verifiedAt:new Date().toISOString(),value:Math.round(+o.total||0),items:(o.items||[]).slice(0,4),orderDate:o.date});ver++;n++}
         else if(['open','needproof','lost','noreply'].includes(l.status)&&o.date>=l.from&&o.date<=l.until){b.update(d.ref,{status:'won',order:ref_,value:Math.round(+o.total||0),src:'salla',verified:true,wonAt:new Date().toISOString(),invoice:false});won++;n++}}
-      const cs_=await getDocs(query(collection(db,'contacts'),where('order','==',ref_)));cs_.docs.forEach(d=>{if(!d.data().verified){b.update(d.ref,{verified:true});n++}});
+      for(const d of ls_.docs){const l=d.data();if(l.status==='won'&&String(l.order||'')===ref_&&l.verified&&!l.value){b.update(d.ref,{value:Math.round(+o.total||0),items:(o.items||[]).slice(0,4)});n++}}
+      const cs_=await getDocs(query(collection(db,'contacts'),where('order','==',ref_)));cs_.docs.forEach(d=>{const x=d.data();if(!x.verified||!x.value){b.update(d.ref,{verified:true,value:Math.round(+o.total||0),items:(o.items||[]).slice(0,4)});n++}});
+      try{const fr_=await getDoc(doc(db,'followups','r'+ref_));if(fr_.exists()&&!fr_.data().value){b.update(fr_.ref,{value:Math.round(+o.total||0),prod:(o.items||[])[0]||''});n++}}catch(e){}
       if(n>=400)await flush()}catch(e){}
     const ref=doc(db,'customers',o.p);const ex=await getDoc(ref);let rp;
     if(ex.exists()){const c=ex.data();rp=c.rep;if((c.lastOrder||'')===String(o.ref))continue;
