@@ -169,6 +169,9 @@ function leadWrite(b,ref,ld,c,em,st,x){
     b.set(ref,{...base,from:x.wDay,until:addDays(leadWin(),new Date(x.wDay+'T00:00:00')),status:'open',touches:1,firstAt:x.when,lastAt:x.when,lastNote:x.note.slice(0,200),lastSt:st,src:'rep'});return}
   if(live)b.update(ref,{status:st==='noanswer'?'noreply':'closed',closedAt:new Date().toISOString(),lastAt:x.when,lastNote:x.note.slice(0,200),lastSt:st});
 }
+const CHECK={ok:'اتأكد من سلة ✓',other_customer:'⚠️ رقم الطلب لعميل تاني',before_contact:'⚠️ الطلب اتعمل قبل التواصل',too_late:'⚠️ الطلب بعد التواصل بأكتر من 7 أيام',claimed:'⚠️ الطلب محسوب لموظف تاني',no_contact:'⚠️ مفيش تواصل مسجّل قبله'};
+function checkTag(x){if(x.check&&x.check!=='ok')return `<span class="tag" style="background:var(--red);color:#fff">${CHECK[x.check]||'⚠️ فيه ملاحظة'}</span>`;if(x.verified)return `<span class="tag" style="background:#2e7d32;color:#fff">${CHECK.ok}</span>`;
+  const t=Date.parse(x.wonAt||'')||0;return t&&Date.now()-t>3*864e5?'<span class="tag" style="background:var(--red);color:#fff">⚠️ الرقم مش لاقيينه في سلة</span>':'<span class="tag">مستني تأكيد سلة</span>'}
 const daysLeft=l=>{const d=Math.round((Date.parse(l.until+'T00:00:00')-Date.parse(ymd()+'T00:00:00'))/864e5);return d};
 let leadRep='';
 async function viewLeads(){
@@ -191,7 +194,7 @@ async function viewLeads(){
     const card=l=>{const d=daysLeft(l);const tag=d<=0?'<span class="tag" style="background:var(--red);color:#fff">آخر يوم النهارده</span>':d===1?'<span class="tag">فاضل بكرة</span>':`<span class="tag">فاضل ${d} أيام</span>`;
       return `<article class="cc"><div class="row"><div style="flex:1;min-width:0"><div class="nm">${esc(l.n||l.p)}</div><div class="sub">${esc(l.c||'')} · اتكلم ${esc(l.from)} · ${l.touches||1} مرة${who(l)}</div></div>${tag}</div>${l.lastNote?`<div class="sub" style="margin-top:6px">📝 ${esc(l.lastNote)}</div>`:''}
       ${watch?'':`<div class="row" style="margin-top:8px"><a class="btn wa" data-k="lead" data-n="${esc(l.n||'')}" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG}</a><button class="btn" type="button" data-lf="${esc(l.id)}">تابعت تاني</button><button class="btn g" type="button" data-lw="${esc(l.id)}">اشترى ✓</button><button class="btn" type="button" data-lx="${esc(l.id)}">مش مهتم</button></div>`}</article>`};
-    const wonH=won.length?`<div class="card"><div class="nm">اشتروا · آخر 30 يوم</div>${won.map(l=>`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">طلب ${esc(l.order||'—')} · ${l.value?fmt(+l.value)+' ر.س':'القيمة هتتسحب من سلة'} · ${esc((l.wonAt||'').slice(0,10))}${who(l)}</div></div>${l.verified?'<span class="tag" style="background:var(--green,#2e7d32);color:#fff">اتأكد من سلة ✓</span>':l.src==='salla'?'<span class="tag">سلة سجّلته</span>':'<span class="tag">مستني تأكيد سلة</span>'}</div>`).join('')}</div>`:'';
+    const wonH=won.length?`<div class="card"><div class="nm">اشتروا · آخر 30 يوم</div>${won.map(l=>`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">طلب ${esc(l.order||'—')} · ${l.value?fmt(+l.value)+' ر.س':'القيمة هتتسحب من سلة'} · ${esc((l.wonAt||'').slice(0,10))}${who(l)}</div></div>${checkTag(l)}</div>`).join('')}</div>`:'';
     $('app').innerHTML=chips+head+needH+(open.length?`<div class="sub" style="margin:6px 4px">مفتوحة — الأقرب يخلص الأول</div>`+open.map(card).join(''):'<div class="card sub">مفيش متابعات مفتوحة دلوقتي.</div>')+wonH;
     $('app').querySelectorAll('[data-lr]').forEach(b=>b.onclick=()=>{leadRep=b.dataset.lr;draw()});
     const get=id=>L.find(l=>l.id===id);
@@ -604,9 +607,9 @@ async function viewAdmin(){
     const hr=new Date().getHours(),inShift=hr>=9&&hr<18,cartsLate=!SY.carts||(inShift&&Date.now()-Date.parse(SY.carts)>3*36e5),ordLate=!SY.orders||Date.now()-Date.parse(SY.orders)>26*36e5;
     const syncH=`<div class="dl ${cartsLate||ordLate?'bad':''}" style="margin-bottom:10px">🔄 آخر سحب للسلات: ${ago(SY.carts)} · آخر تحديث لطلبات سلة: ${ago(SY.orders)}${cartsLate||ordLate?' — المزامنة متأخرة: افتح Chrome تايم ماركتينج على جهاز islam':''}</div>`;
     const [sh,sm]=String(team.startBy||'12:00').split(':').map(Number),pastStart=new Date().getHours()*60+new Date().getMinutes()>=sh*60+(sm||0);
-    const LS={};try{const m30=addDays(-30);(await getDocs(collection(db,'leads'))).docs.forEach(d=>{const l=d.data();const t=LS[l.rep]=LS[l.rep]||{open:0,need:0,won:0,rev:0,lost:0};if(l.status==='open')t.open++;if(l.status==='needproof')t.need++;if(l.status==='won'&&(l.wonAt||'').slice(0,10)>=m30){t.won++;t.rev+=+l.value||0}if(['lost','noreply','closed'].includes(l.status)&&(l.closedAt||'').slice(0,10)>=m30)t.lost++})}catch(e){}
+    const LS={};try{const m30=addDays(-30);(await getDocs(collection(db,'leads'))).docs.forEach(d=>{const l=d.data();const t=LS[l.rep]=LS[l.rep]||{open:0,need:0,won:0,rev:0,lost:0,flag:0};if(l.status==='won'&&l.check&&l.check!=='ok')t.flag++;if(l.status==='open')t.open++;if(l.status==='needproof')t.need++;if(l.status==='won'&&(l.wonAt||'').slice(0,10)>=m30){t.won++;t.rev+=+l.value||0}if(['lost','noreply','closed'].includes(l.status)&&(l.closedAt||'').slice(0,10)>=m30)t.lost++})}catch(e){}
     const tdy={};cs.docs.forEach(d=>{const x=d.data();const t=tdy[x.rep]=tdy[x.rep]||{n:0,cart:0,sat:0};t.n++;if(x.cart)t.cart++;if(x.followup)t.sat++});
-    $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div>${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
+    $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div>${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}${t.flag?` · <b style="color:var(--red)">⚠️ ${t.flag} بيعة عليها ملاحظة — شوفها في المتابعات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
     $('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{viewAs=b.dataset.as;tab='today';viewToday();scrollTo(0,0)});
     $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
@@ -813,15 +816,32 @@ window.__upsertOrders=async(list)=>{
   let b=writeBatch(db),n=0,upd=0,created=0,fu=0;const flush=async()=>{if(n){await b.commit();b=writeBatch(db);n=0}};
   let won=0,ver=0;
   for(const o of list){ if(!o.p)continue;
-    /* match the order to the rep who was following this customer, and confirm order numbers reps typed */
-    try{const ref_=String(o.ref);const ls_=await getDocs(query(collection(db,'leads'),where('p','==',o.p)));
-      for(const d of ls_.docs){const l=d.data();
-        if(l.status==='won'&&String(l.order||'')===ref_&&!l.verified){b.update(d.ref,{verified:true,verifiedAt:new Date().toISOString(),value:Math.round(+o.total||0),items:(o.items||[]).slice(0,4),orderDate:o.date});ver++;n++}
-        else if(['open','needproof','lost','noreply'].includes(l.status)&&o.date>=l.from&&o.date<=l.until){b.update(d.ref,{status:'won',order:ref_,value:Math.round(+o.total||0),src:'salla',verified:true,wonAt:new Date().toISOString(),invoice:false});won++;n++}}
-      for(const d of ls_.docs){const l=d.data();if(l.status==='won'&&String(l.order||'')===ref_&&l.verified&&!l.value){b.update(d.ref,{value:Math.round(+o.total||0),items:(o.items||[]).slice(0,4)});n++}}
-      const cs_=await getDocs(query(collection(db,'contacts'),where('order','==',ref_)));cs_.docs.forEach(d=>{const x=d.data();if(!x.verified||!x.value){b.update(d.ref,{verified:true,value:Math.round(+o.total||0),items:(o.items||[]).slice(0,4)});n++}});
-      try{const fr_=await getDoc(doc(db,'followups','r'+ref_));if(fr_.exists()&&!fr_.data().value){b.update(fr_.ref,{value:Math.round(+o.total||0),prod:(o.items||[])[0]||''});n++}}catch(e){}
-      if(n>=400)await flush()}catch(e){}
+    /* match the order to the rep who was following this customer, and check every order number a rep typed:
+       same customer? did the rep talk to them before the order? was the order within 7 days of the talk? not already claimed? */
+    try{const ref_=String(o.ref),val_=Math.round(+o.total||0),items_=(o.items||[]).slice(0,4);
+      const oAt=o.at?Date.parse(o.at):Date.parse(o.date+'T23:59:59+03:00');const W=7*864e5,GRACE=15*6e4;
+      const tOf=x=>Date.parse(x.when||'')||(x.at&&x.at.toMillis?x.at.toMillis():0)||Date.parse((x.day||'')+'T12:00:00+03:00')||0;
+      const [byP,byOrd,leadsP,leadsOrd]=await Promise.all([getDocs(query(collection(db,'contacts'),where('p','==',o.p))),getDocs(query(collection(db,'contacts'),where('order','==',ref_))),getDocs(query(collection(db,'leads'),where('p','==',o.p))),getDocs(query(collection(db,'leads'),where('order','==',ref_)))]);
+      const talks=byP.docs.map(d=>d.data());
+      const judge=(rep,p)=>{if(p!==o.p)return 'other_customer';
+        const mine=talks.filter(x=>x.rep===rep).map(tOf).filter(Boolean).sort((a,b)=>a-b);if(!mine.length)return 'no_contact';
+        if(mine[0]>oAt+GRACE)return 'before_contact';
+        const lastBefore=mine.filter(t=>t<=oAt+GRACE).pop();if(oAt-lastBefore>W)return 'too_late';return 'ok'};
+      const claimedBy=new Set();
+      for(const d of byOrd.docs){const x=d.data();if(x.check&&x.check!=='pending'&&x.value){continue}
+        let r=judge(x.rep,x.p);if(r==='ok'&&[...claimedBy].some(e=>e!==x.rep))r='claimed';if(r==='ok')claimedBy.add(x.rep);
+        b.update(d.ref,{verified:r==='ok',check:r,checkedAt:new Date().toISOString(),value:val_,items:items_,orderAt:o.at||o.date});n++;if(r==='ok')ver++}
+      for(const d of leadsOrd.docs){const l=d.data();if(l.check&&l.check!=='pending'&&l.value)continue;
+        let r=judge(l.rep,l.p);if(r==='ok'&&[...claimedBy].some(e=>e!==l.rep))r='claimed';if(r==='ok')claimedBy.add(l.rep);
+        b.update(d.ref,{verified:r==='ok',check:r,verifiedAt:new Date().toISOString(),value:val_,items:items_,orderDate:o.date});n++}
+      /* nobody typed this order: credit the rep whose follow-up window covers it (talked before the order, within the window) */
+      if(!leadsOrd.size&&!byOrd.size)for(const d of leadsP.docs){const l=d.data();
+        if(!['open','needproof','lost','noreply'].includes(l.status))continue;
+        const start=Date.parse(l.firstAt||'')||Date.parse(l.from+'T00:00:00+03:00'),end=Date.parse(l.until+'T23:59:59+03:00');
+        if(l.status!=='needproof'&&judge(l.rep,l.p)!=='ok')continue;
+        if(oAt>=start-GRACE&&oAt<=end){b.update(d.ref,{status:'won',order:ref_,value:val_,items:items_,src:'salla',verified:true,check:'ok',wonAt:new Date().toISOString(),orderDate:o.date});won++;n++;break}}
+      try{const fr_=await getDoc(doc(db,'followups','r'+ref_));if(fr_.exists()&&!fr_.data().value){b.update(fr_.ref,{value:val_,prod:items_[0]||''});n++}}catch(e){}
+      if(n>=400)await flush()}catch(e){console.warn('match',e)}
     const ref=doc(db,'customers',o.p);const ex=await getDoc(ref);let rp;
     if(ex.exists()){const c=ex.data();rp=c.rep;if((c.lastOrder||'')===String(o.ref))continue;
       if((c.ls||'')>=o.date&&!c.lastOrder){b.update(ref,{lastOrder:String(o.ref)});n++}else{
