@@ -241,6 +241,8 @@ document.addEventListener('click',e=>{const a=e.target.closest('a.wa');if(!a||a.
 /* every message carries the sender's name, so a reply on the shared number shows who to route it to */
 const sig=t=>t.includes(myName())?t:t+`\n— ${myName()} | أرض الأجداد`;
 /* anti-spam: each customer gets a different template + greeting, chosen by their number */
+/* the best-converting template (ranked from the team's results, min 10 sends) goes to ~70% of customers */
+const pickTpl=(p,L)=>{const best=(team.tplRank||[])[0],bi=best?L.findIndex(t=>t.n===best):-1;if(bi>=0&&seedIdx(String(p).slice(-4),10)<7)return bi;return seedIdx(p,L.length)};
 const seedIdx=(p,n)=>n?[...String(p||'')].reduce((a,ch)=>a+(+ch||0),0)%n:0;
 const GREET=['هلا','مساء الخير','السلام عليكم','أهلين','حيّاك الله'];
 const vary=(t,p)=>t.replace(/^هلا/,GREET[seedIdx(String(p).slice(-3),GREET.length)]);
@@ -414,7 +416,7 @@ function custCard(c,isDone,isDue,lateFrom){
   </article>`;
 }
 function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]));$('app').querySelectorAll('.cc [data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm))}
-function msgFor(c,i){const L_=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL);const t=L_[i==null?seedIdx(c.id,L_.length):i];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return sig(vary(t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName()),c.id))}
+function msgFor(c,i){const L_=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL);const t=L_[i==null?pickTpl(c.id,L_):i];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return sig(vary(t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName()),c.id))}
 const waUrl=(c,i)=>`https://wa.me/${c.id}?text=${encodeURIComponent(msgFor(c,i))}`;
 
 /* ---------- log contact ---------- */
@@ -442,7 +444,7 @@ function logDialog(c,cart,opts){
   if(opts&&opts.st)$('lSt').value=opts.st;
   const upd=()=>{const st=$('lSt').value;$('lOrdW').classList.toggle('hide',st!=='sold');$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):''};
   $('lSt').onchange=upd;upd();
-  $('lTpl').value=String(cart?seedIdx(cart.p,tpls.length):seedIdx(c.id,tpls.length));
+  $('lTpl').value=String(cart?seedIdx(cart.p,tpls.length):pickTpl(c.id,tpls));
   $('lTpl').onchange=()=>$('lWa').href=wa(+$('lTpl').value);
   const takeShot=async f=>{if(!f)return;$('lMsg').textContent='بنجهز الصورة…';try{shot=await compress(f);$('lPrev').src=shot;$('lPrev').classList.remove('hide');$('lZone').classList.add('got');$('lZone').querySelector('b').textContent='✓ الإثبات اترفع — دوس لو عايز تغيّره';$('lMsg').textContent=''}catch(e){shot=null;$('lMsg').textContent='الصورة مش مقروءة، جرّب صورة تانية.'}};
   $('dlgBody').onpaste=e=>{const it=[...(e.clipboardData||{}).items||[]].find(x=>x.type.startsWith('image/'));if(it)takeShot(it.getAsFile())};
@@ -597,9 +599,14 @@ async function viewAdmin(){
     const cnt=async q=>{try{return (await getCountFromServer(q)).data().count}catch(e){return '—'}};
     const stats=await Promise.all(reps.map(async([e])=>[await cnt(query(collection(db,'customers'),where('rep','==',e))),await cnt(query(collection(db,'customers'),where('rep','==',e),where('st','==','new'))),await cnt(query(collection(db,'contacts'),where('rep','==',e)))]));
     const sn={};try{(await getDocs(query(collection(db,'sends'),where('day','==',today)))).docs.forEach(d=>{const x=d.data();const t=sn[x.rep]=sn[x.rep]||{n:0,open:0};t.n++;if(!x.logged)t.open++})}catch(e){}
+    let SY={};try{const x=await getDoc(doc(db,'config','sync'));if(x.exists())SY=x.data()}catch(e){}
+    const ago=t=>{if(!t)return 'ولا مرة';const m=Math.round((Date.now()-Date.parse(t))/6e4);return m<60?`من ${m} دقيقة`:m<1440?`من ${Math.round(m/60)} ساعة`:`من ${Math.round(m/1440)} يوم`};
+    const hr=new Date().getHours(),inShift=hr>=9&&hr<18,cartsLate=!SY.carts||(inShift&&Date.now()-Date.parse(SY.carts)>3*36e5),ordLate=!SY.orders||Date.now()-Date.parse(SY.orders)>26*36e5;
+    const syncH=`<div class="dl ${cartsLate||ordLate?'bad':''}" style="margin-bottom:10px">🔄 آخر سحب للسلات: ${ago(SY.carts)} · آخر تحديث لطلبات سلة: ${ago(SY.orders)}${cartsLate||ordLate?' — المزامنة متأخرة: افتح Chrome تايم ماركتينج على جهاز islam':''}</div>`;
+    const [sh,sm]=String(team.startBy||'12:00').split(':').map(Number),pastStart=new Date().getHours()*60+new Date().getMinutes()>=sh*60+(sm||0);
     const LS={};try{const m30=addDays(-30);(await getDocs(collection(db,'leads'))).docs.forEach(d=>{const l=d.data();const t=LS[l.rep]=LS[l.rep]||{open:0,need:0,won:0,rev:0,lost:0};if(l.status==='open')t.open++;if(l.status==='needproof')t.need++;if(l.status==='won'&&(l.wonAt||'').slice(0,10)>=m30){t.won++;t.rev+=+l.value||0}if(['lost','noreply','closed'].includes(l.status)&&(l.closedAt||'').slice(0,10)>=m30)t.lost++})}catch(e){}
     const tdy={};cs.docs.forEach(d=>{const x=d.data();const t=tdy[x.rep]=tdy[x.rep]||{n:0,cart:0,sat:0};t.n++;if(x.cart)t.cart++;if(x.followup)t.sat++});
-    $('aToday').innerHTML=reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div>${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
+    $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div>${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
     $('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{viewAs=b.dataset.as;tab='today';viewToday();scrollTo(0,0)});
     $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
@@ -620,6 +627,7 @@ async function watchMonth(reps){
   data.sort((a,b)=>b.rev-a.rev||b.o-a.o);
   $('wM').innerHTML=data.length?`<div class="scroll"><table><tr><th>#</th><th>الموظف</th><th>التواصل</th><th>الطلبات</th><th>المبيعات ر.س</th><th>نسبة البيع</th><th>رد السلات</th><th>رضا العملاء</th></tr>${data.map((d,i)=>`<tr><td>${i===0&&d.rev?'🥇':i+1}</td><td><b style="color:var(--ink)">${esc(d.n)}</b></td><td>${bar(d.c,d.tg.contacts)}</td><td>${bar(d.o,d.tg.orders)}</td><td>${bar(d.rev,d.tg.revenue)}</td><td>${d.conv}%</td><td>${d.resp?fmtDur(d.resp):'—'}</td><td>${d.avg?d.avg.toFixed(1)+' ★':'—'}</td></tr>`).join('')}</table></div>${Object.keys(team.targets||{}).length?'':'<p class="sub">حط التارجت الشهري لكل موظف من الإدارة ← الفريق والإعدادات عشان تظهر نسبة الإنجاز.</p>'}`:'مفيش فريق.';
   const T={};rows.filter(r=>r.tpl).forEach(r=>{(T[r.tpl]??={n:0,s:0,v:0});T[r.tpl].n++;if(r.st==='sold'){T[r.tpl].s++;T[r.tpl].v+=+r.value||0}});
+  if(role==='admin'){const rank=Object.entries(T).filter(([,x])=>x.n>=10).sort((a,b)=>(b[1].s/b[1].n)-(a[1].s/a[1].n)).map(([k])=>k);if(rank.length>=2&&rank.join('|')!==(team.tplRank||[]).join('|')){updateDoc(doc(db,'config','team'),{tplRank:rank}).then(()=>{team.tplRank=rank}).catch(()=>{})}}
   const te=Object.entries(T).sort((a,b)=>(b[1].s/b[1].n)-(a[1].s/a[1].n));
   $('wTpl').innerHTML=te.length?`<table><tr><th>الرسالة</th><th>اتبعتت</th><th>جابت طلب</th><th>النسبة</th><th>مبيعات ر.س</th></tr>${te.map(([k,v],i)=>`<tr><td>${i===0&&v.s?'⭐ ':''}${esc(k)}</td><td>${v.n}</td><td>${v.s}</td><td>${Math.round(100*v.s/v.n)}%</td><td>${fmt(v.v)}</td></tr>`).join('')}</table>`:'لسه مفيش بيانات الشهر ده.';
 }
@@ -717,8 +725,10 @@ window.__syncCarts=async(data)=>{
       b.set(ref,{...base,rep,st:'new',outcome:'open',lc:'',ln:'',...(recent?{recent}:{})});added++}
     if(++n>=400)await flush()}
   for(const [id,ord] of Object.entries(data.won||{})){b.set(doc(db,'carts',id),{outcome:'won',wonOrder:String(ord),wonAt:new Date().toISOString()},{merge:true});won++;if(++n>=400)await flush()}
-  const cutoff=new Date(Date.now()-7*864e5).toISOString();
-  openS.docs.forEach(d=>{if(d.data().created<cutoff&&!(d.id in (data.won||{}))){b.set(d.ref,{outcome:'lost'},{merge:true});lost++;n++}});
+  const cut7=new Date(Date.now()-7*864e5).toISOString(),cut3=new Date(Date.now()-(+(team.cartUntouchedDays||3))*864e5).toISOString();
+  openS.docs.forEach(d=>{const k=d.data();if(d.id in (data.won||{}))return;const untouched=!k.st||k.st==='new';
+    if(k.created<cut7||(untouched&&k.created<cut3)){b.set(d.ref,{outcome:'lost',lostWhy:untouched?'expired':'no-buy'},{merge:true});lost++;n++}});
+  b.set(doc(db,'config','sync'),{carts:new Date().toISOString()},{merge:true});n++;
   await flush();return {added,won,lost};
 };
 
@@ -823,8 +833,17 @@ window.__upsertOrders=async(list)=>{
     if(++n>=400)await flush();
     if(o.delivered!==false&&reps.includes(rp)){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);const fr=await getDoc(doc(db,'followups','r'+o.ref));if(fr.exists()&&fr.data().status==='wait'){b.update(fr.ref,{status:'open',due:ymd(),deliveredSeen:ymd()});fu++;if(++n>=400)await flush()}else if(!fx.exists()&&!fr.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:rp,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:ymd(),deliveredSeen:ymd(),type:'sat',status:'open',tries:0,src:'store'});fu++;if(++n>=400)await flush()}}
   }
+  b.set(doc(db,'config','sync'),{orders:new Date().toISOString()},{merge:true});n++;
   await flush();return {updated:upd,created,followups:fu,leadsWon:won,ordersVerified:ver};
 };
+/* end-of-day summary for the scheduled report (admin) */
+window.__dayReport=async()=>{if(role!=='admin')throw new Error('admin only');const today=ymd(),reps=Object.entries(team.reps||{});
+  const g=async q=>{try{return (await getDocs(q)).docs.map(d=>d.data())}catch(e){return []}};
+  const [cs,sn,ld,ck,ps]=await Promise.all([g(query(collection(db,'contacts'),where('day','==',today))),g(query(collection(db,'sends'),where('day','==',today))),g(collection(db,'leads')),g(query(collection(db,'carts'),where('outcome','==','won'))),g(query(collection(db,'plans'),where('date','==',today)))]);
+  const out=reps.map(([e,n])=>{const c=cs.filter(x=>x.rep===e),s_=sn.filter(x=>x.rep===e),p=ps.find(x=>x.rep===e&&x.byRep);const sold=c.filter(x=>x.st==='sold');const lw=ld.filter(l=>l.rep===e&&l.status==='won'&&(l.wonAt||'').slice(0,10)===today);
+    return {name:n,plan:p?`${(p.done||[]).length}/${p.ids.length}`:'ما فتحش',contacts:c.length,carts:c.filter(x=>x.cart).length,sat:c.filter(x=>x.followup).length,opened:s_.length,noReport:s_.filter(x=>!x.logged).length,sold:sold.length,soldValue:sold.reduce((a,x)=>a+(+x.value||0),0),leadsWon:lw.length,openLeads:ld.filter(l=>l.rep===e&&l.status==='open').length,needProof:ld.filter(l=>l.rep===e&&l.status==='needproof').length}});
+  const cartsWonToday=ck.filter(k=>(k.wonAt||'').slice(0,10)===today).length;
+  return {date:today,reps:out,cartsWonToday}};
 /* one-off correction: undo a double-counted order (admin) */
 window.__undoCount=async(list)=>{if(role!=='admin')throw new Error('admin only');let b=writeBatch(db),k=0;
   for(const x of list){const ref=doc(db,'customers',x.p);const c=(await getDoc(ref)).data();if(!c)continue;b.update(ref,{o:Math.max(1,(+c.o||1)-1),s:Math.max(0,Math.round((+c.s||0)-(+x.total||0))),ls:x.ls||c.ls});k++}
