@@ -177,7 +177,7 @@ let leadRep='',leadF='all',leadQ='';
 async function viewLeads(){
   $('app').innerHTML='<div class="center">جاري التحميل…</div>';
   const em=me.email.toLowerCase(),watch=role!=='rep';
-  let L=[];try{const s=await getDocs(watch?collection(db,'leads'):query(collection(db,'leads'),where('rep','==',em)));L=s.docs.map(d=>({id:d.id,...d.data()}))}catch(e){$('app').innerHTML='<div class="card">ما قدرنا نجيب المتابعات ('+esc(e.code||e.message)+')</div>';return}
+  let L=[];try{const s=await getDocs(viewAs?query(collection(db,'leads'),where('rep','==',viewAs)):watch?collection(db,'leads'):query(collection(db,'leads'),where('rep','==',em)));L=s.docs.map(d=>({id:d.id,...d.data()}))}catch(e){$('app').innerHTML='<div class="card">ما قدرنا نجيب المتابعات ('+esc(e.code||e.message)+')</div>';return}
   /* open follow-ups past their window drop out as «ما اشتراش» */
   const today=ymd(),exp=L.filter(l=>l.status==='open'&&l.until<today);
   if(exp.length&&(role==='rep'||role==='admin')){for(const l of exp){try{await updateDoc(doc(db,'leads',l.id),{status:'lost',closedAt:new Date().toISOString()});l.status='lost'}catch(e){}}}
@@ -186,7 +186,7 @@ async function viewLeads(){
     const need=M.filter(l=>l.status==='needproof'),open=M.filter(l=>l.status==='open').sort((a,b)=>a.until.localeCompare(b.until)),
       m30=addDays(-30),won=M.filter(l=>l.status==='won'&&(l.wonAt||'').slice(0,10)>=m30).sort((a,b)=>(b.wonAt||'').localeCompare(a.wonAt||'')),lost=M.filter(l=>['lost','noreply','closed'].includes(l.status)&&(l.closedAt||'').slice(0,10)>=m30);
     const rev=won.reduce((a,l)=>a+(+l.value||0),0),conv=won.length+lost.length?Math.round(100*won.length/(won.length+lost.length)):0;
-    const chips=watch&&reps.length?`<div class="row noprint" style="margin-bottom:10px"><span class="sub">الموظف:</span>${[['','الكل'],...reps].map(([e,n])=>`<button type="button" class="btn${leadRep===e?' p':''}" data-lr="${esc(e)}">${esc(n)}</button>`).join('')}</div>`:'';
+    const chips=viewAs?pvBar('leads'):watch&&reps.length?`<div class="row noprint" style="margin-bottom:10px"><span class="sub">الموظف:</span>${[['','الكل'],...reps].map(([e,n])=>`<button type="button" class="btn${leadRep===e?' p':''}" data-lr="${esc(e)}">${esc(n)}</button>`).join('')}</div>`:'';
     const head=`<div class="card"><div class="nm">${watch?'متابعات الفريق':'متابعاتي'}</div><div class="sub">أي عميل تتكلم معاه بيفضل هنا ${leadWin()} أيام. لو اشترى سجّل رقم الطلب، ولو عدّت المدة بيطلع لوحده.</div>
       <div class="row" style="margin-top:10px;gap:14px;flex-wrap:wrap"><div><div class="big">${open.length}</div><div class="sub">مفتوحة</div></div><div><div class="big">${won.length}</div><div class="sub">اشتروا · 30 يوم</div></div><div><div class="big">${fmt(rev)}</div><div class="sub">ريال</div></div><div><div class="big">${conv}%</div><div class="sub">نسبة الشراء</div></div>${need.length?`<div><div class="big" style="color:var(--red)">${need.length}</div><div class="sub">محتاجين إثبات</div></div>`:''}</div></div>`;
     const who=l=>watch?` · ${esc(l.repName||repName(l.rep))}`:'';
@@ -199,7 +199,7 @@ async function viewLeads(){
     const q=leadQ.trim(),qd=q.replace(/\D/g,'');let shown=(F_.find(f=>f[0]===leadF)||F_[0])[2];if(q)shown=shown.filter(l=>(l.n||'').includes(q)||(qd.length>=3&&String(l.p).includes(qd)));
     const bar=open.length?`<div class="card noprint" style="position:sticky;top:0;z-index:4;padding:10px"><input id="lQ" placeholder="🔎 دوّر بالاسم أو الرقم" value="${esc(leadQ)}" style="width:100%;margin-bottom:8px"><div class="row" style="gap:6px;flex-wrap:wrap">${F_.map(([k,v,a])=>`<button type="button" class="btn${leadF===k?' p':''}" data-lfil="${k}">${v} <span style="opacity:.75">${a.length}</span></button>`).join('')}</div></div>`:'';
     $('app').innerHTML=chips+head+needH+bar+(open.length?(shown.map(card).join('')||'<div class="card sub center">مفيش عملاء هنا.</div>'):'<div class="card sub center">مفيش متابعات مفتوحة دلوقتي.</div>')+wonH;
-    $('app').querySelectorAll('[data-lfil]').forEach(b=>b.onclick=()=>{leadF=b.dataset.lfil;draw()});
+    $('app').querySelectorAll('[data-lfil]').forEach(b=>b.onclick=()=>{leadF=b.dataset.lfil;draw()});if(viewAs)bindPv();
     if($('lQ')){$('lQ').oninput=()=>{leadQ=$('lQ').value;const pos=$('lQ').selectionStart;draw();$('lQ').focus();try{$('lQ').setSelectionRange(pos,pos)}catch(e){}}}
     $('app').querySelectorAll('[data-lr]').forEach(b=>b.onclick=()=>{leadRep=b.dataset.lr;draw()});
     const get=id=>L.find(l=>l.id===id);
@@ -371,7 +371,7 @@ function drawToday(){if(hubSec)return drawSec(hubSec);
    ${G.reps.length?`<button type="button" class="cap red wide" data-sec="reps"><span class="ic">📩</span><span class="t">عملاء ردّوا ومحوّلين لك</span><span class="n"><b>${G.reps.length}</b> — رد عليهم الأول</span></button>`:''}
    ${pendN?`<button type="button" class="cap ${over?'red':'gold'} wide" data-sec="pend"><span class="ic">${over?'⛔':'📨'}</span><span class="t">بعتّلهم ومستني تقريرهم</span><span class="n"><b>${pendN}</b>${over?` — منهم ${over} الدوام خلص عليهم`:' — تابع ردودهم واكتب التقرير'}</span></button>`:''}
    <div class="caps">${cap('sat','⭐','رضا العملاء',G.sat,'وصلهم طلبهم — ابدأ بيهم')}${cap('carts','🛒','السلات المتروكة',G.carts,'لسه كانوا على الموقع')}${cap('cust','👥','عملاء اليوم',G.cust,plan.late&&plan.late.length?`${plan.late.length} متأخر من أيام فاتت`:'',plan.late&&plan.late.length)}${cap('leads','🔁','متابعاتي',G.leads,needP?`${needP} محتاجين إثبات`:'خليك وراهم 3 أيام',needP)}</div>`;
-  $('app').querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{hubSec=b.dataset.sec;scrollTo(0,0);if(hubSec==='leads'){hubSec=null;go('leads');return}drawSec(hubSec)});
+  $('app').querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{hubSec=b.dataset.sec;scrollTo(0,0);if(hubSec==='leads'){hubSec=null;if(viewAs)viewLeads();else go('leads');return}drawSec(hubSec)});
   if($('hubNotice'))$('hubNotice').onclick=()=>showNotice(true);
   if(viewAs)bindPv();
   if(!hubD||hubD.em!==(viewAs||me.email.toLowerCase()))loadHub(true).then(()=>{if(tab==='today'&&!hubSec)drawToday()});
@@ -398,9 +398,9 @@ function drawSec(k){const G=hubGroups(),S=sentSet(),today=ymd(),done=new Set(pla
   bind();if(viewAs)bindPv();
 }
 /* admin preview of one rep: tabs for today / carts / satisfaction / report */
-function pvBar(cur,extra){return `<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b>${extra||''}<button class="btn sp" id="backAdm" type="button">رجوع</button></div><div class="row" style="margin-top:8px">${[['today','مهام اليوم'],['carts','السلات'],['sat','رضا العملاء'],['rep','تقريره']].map(([k,v])=>`<button type="button" class="btn${cur===k?' p':''}" data-pv="${k}">${v}</button>`).join('')}</div></div>`}
+function pvBar(cur,extra){return `<div class="card noprint" style="background:var(--chip)"><div class="row"><b>لوحة ${esc(repName(viewAs))} — زي ما بيشوفها</b>${extra||''}<button class="btn sp" id="backAdm" type="button">رجوع</button></div><div class="row" style="margin-top:8px">${[['today','مهام اليوم'],['leads','متابعاته'],['carts','السلات'],['sat','رضا العملاء'],['rep','تقريره']].map(([k,v])=>`<button type="button" class="btn${cur===k?' p':''}" data-pv="${k}">${v}</button>`).join('')}</div></div>`}
 function bindPv(){$('backAdm').onclick=()=>{viewAs=null;go(role==='admin'?'admin':'watch')};
-  $('app').querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{const k=b.dataset.pv;scrollTo(0,0);if(k==='today')viewToday();else if(k==='carts')viewCarts();else if(k==='sat')viewSat();else{const r=viewAs;viewAs=null;tab='admin-report';viewReport(true,r)}})}
+  $('app').querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>{const k=b.dataset.pv;scrollTo(0,0);if(k==='today'){hubSec=null;viewToday()}else if(k==='leads')viewLeads();else if(k==='carts')viewCarts();else if(k==='sat')viewSat();else{const r=viewAs;viewAs=null;tab='admin-report';viewReport(true,r)}})}
 /* rep filter chips for admin/viewer on carts & satisfaction */
 let repSel='';
 function repChips(list,key){const reps=Object.entries(team.reps||{});if(role==='rep'||viewAs||!reps.length)return '';
