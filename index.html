@@ -110,7 +110,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,fetchSignInMethodsForEmail} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,doc,getDoc,setDoc,updateDoc,addDoc,collection,query,where,orderBy,limit,getDocs,getCountFromServer,writeBatch,serverTimestamp,Timestamp,onSnapshot} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,doc,getDoc,setDoc,updateDoc,addDoc,collection,query,where,orderBy,limit,getDocs,getCountFromServer,writeBatch,serverTimestamp,Timestamp,onSnapshot,increment} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
 
 const firebaseConfig = {apiKey:"AIzaSyDpEz0dfxRKBYGbPKUKIQUPDqaJZzg2P50",authDomain:"ajdad-sales.firebaseapp.com",projectId:"ajdad-sales",storageBucket:"ajdad-sales.firebasestorage.app",messagingSenderId:"176114274142",appId:"1:176114274142:web:bdc38922cb08f0a01ec9cf"};
 const fb=initializeApp(firebaseConfig);
@@ -221,7 +221,7 @@ function followDialog(l,preset,after){
       if(st==='sold')Object.assign(lu,{status:'won',order:ord,value:0,src:'rep',verified:false,wonAt:now,contact:cref.id});
       b.update(doc(db,'leads',l.id),lu);
       if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:l.p,n:l.n||'',c:l.c||'',rep:em,order:ord,value:0,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
-      await b.commit();Object.assign(l,lu);markLogged(l.p);
+      await b.commit();Object.assign(l,lu);markLogged(l.p);bumpStats('follow',st==='sold');
       updateDoc(doc(db,'customers',l.p),{st:st==='noanswer'?'talked':st,lc:ymd(),ln:(note||'ما ردّش').slice(0,120),next:null}).catch(()=>{});
       $('dlg').close();toast(st==='sold'?'اتسجلت البيعة ✓':'اتسجلت المتابعة ✓');after&&after();
     }catch(e){$('fSave').disabled=false;$('fMsg').textContent='ما اتحفظش: '+(e.code||e.message)}};
@@ -412,6 +412,40 @@ async function viewToday(){
   planCust=snaps.filter(s=>s.exists()).map(s=>({id:s.id,...s.data()}));planCust.forEach(c=>cache[c.id]=c);
   await loadHub(true);drawToday();
 }
+/* ---------- motivation + daily report ---------- */
+function bumpStats(kind,sold){if(role!=='rep')return;const em=me.email.toLowerCase();
+  setDoc(doc(db,'stats',em+'__'+ymd()),{rep:em,name:myName(),day:ymd(),contacts:increment(1),[kind]:increment(1),...(sold?{sales:increment(1)}:{})},{merge:true}).catch(()=>{})}
+let motD=null;
+async function loadMotivation(em){const m0=ymd().slice(0,8)+'01',w7=addDays(-6);
+  let rows=[];try{rows=(await getDocs(query(collection(db,'stats'),where('day','>=',m0<w7?m0:w7)))).docs.map(d=>d.data())}catch(e){}
+  let sent=null;try{const x=await getDoc(doc(db,'dayreports',em+'__'+ymd()));if(x.exists())sent=x.data()}catch(e){}
+  motD={em,rows,sent};return motD}
+function motivationCard(em){if(!motD||motD.em!==em)return '';const R_=motD.rows,today=ymd(),m0=today.slice(0,8)+'01';
+  const reps=Object.entries(team.reps||{});const by=(e,f)=>R_.filter(r=>r.rep===e&&f(r));const sum=(a,k)=>a.reduce((x,r)=>x+(+r[k]||0),0);
+  const tToday=reps.map(([e,n])=>({e,n,c:sum(by(e,r=>r.day===today),'contacts')})).sort((a,b)=>b.c-a.c);
+  const mine=tToday.find(x=>x.e===em)||{c:0},rank=tToday.findIndex(x=>x.e===em)+1,lead=tToday[0];
+  let rankTx='';if(reps.length>1){if(rank===1&&mine.c>0)rankTx=tToday[1]&&tToday[1].c===mine.c?'🤝 متعادل في الأول النهارده':'🏆 انت الأول النهارده — كمّل!';else if(mine.c===0)rankTx='يلا نبدأ 💪 أول تواصل بيفتح اليوم';else rankTx=`فاضلك ${lead.c-mine.c+1} تواصل وتبقى الأول 🔥`}
+  const days=[...Array(7)].map((_,i)=>addDays(i-6));const vals=days.map(d=>({d,c:sum(by(em,r=>r.day===d),'contacts'),s:sum(by(em,r=>r.day===d),'sales')}));const mx=Math.max(5,...vals.map(v=>v.c));
+  const minS=+(team.streakMin||10);let streak=0;for(let i=vals.length-1;i>=0;i--){if(vals[i].c>=minS)streak++;else if(vals[i].d===today)continue;else break}
+  const mC=sum(by(em,r=>r.day>=m0),'contacts'),mS=sum(by(em,r=>r.day>=m0),'sales'),tg=(team.targets||{})[em]||{};
+  const bars=vals.map(v=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px"><span style="font-size:11px;color:var(--muted)">${v.c||''}</span><div style="width:70%;height:${Math.max(3,Math.round(70*v.c/mx))}px;border-radius:5px 5px 0 0;background:${v.d===today?'var(--gold,#b8862f)':'#d8c7ad'}"></div><span style="font-size:11px">${v.s?'💰'+v.s:''}</span><span style="font-size:11px;color:var(--muted)">${['أحد','اتنين','تلات','أربع','خميس','جمعة','سبت'][new Date(v.d+'T12:00:00').getDay()]}</span></div>`).join('');
+  return `<div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><b style="flex:1">${rankTx}</b>${streak?`<span class="tag" style="background:#fff3e0;color:#b45309">🔥 ${streak} يوم ورا بعض</span>`:''}</div>
+   <div style="display:flex;align-items:flex-end;height:120px;margin-top:10px;gap:2px">${bars}</div>
+   <div class="row" style="margin-top:8px;gap:14px;flex-wrap:wrap"><div><div class="big">${mC}</div><div class="sub">تواصل الشهر ده${tg.contacts?` من ${tg.contacts}`:''}</div></div><div><div class="big">${mS}</div><div class="sub">بيعات الشهر${tg.orders?` من ${tg.orders}`:''}</div></div>${reps.length>1?`<div style="flex:1;min-width:150px"><div class="sub">ترتيب النهارده</div>${tToday.map((x,i)=>`<div class="row" style="font-size:14px"><span>${['🥇','🥈','🥉'][i]||'•'} ${esc(x.n)}</span><b class="sp">${x.c}</b></div>`).join('')}</div>`:''}</div>
+   ${tg.contacts?`<div class="prog" style="margin-top:8px"><i style="width:${Math.min(100,Math.round(100*mC/tg.contacts))}%"></i></div>`:''}</div>`}
+async function sendDayReport(){const em=me.email.toLowerCase(),today=ymd();
+  let C=[];try{C=(await getDocs(query(collection(db,'contacts'),where('rep','==',em),where('day','==',today)))).docs.map(d=>d.data())}catch(e){return toast('ما قدرنا نجمّع التقرير')}
+  const k=x=>x.followup?'sat':x.cart?'cart':x.lead?'follow':'cust',cnt=t=>C.filter(x=>k(x)===t).length,sold=C.filter(x=>x.st==='sold');
+  const G=plan?hubGroups():null,left=G?['cust','carts','sat','leads'].reduce((a,t)=>a+G[t].all.length-G[t].hit.length,0):0;
+  const notes=C.filter(x=>x.note&&x.note.length>12&&!['noanswer'].includes(x.st)).slice(-5).map(x=>`• ${(x.n||'').split(' ')[0]}: ${x.note.slice(0,90)}`);
+  const txt=`📋 تقرير ${myName()} — ${today}\n\n✅ تواصلت مع ${C.length}\n   عملاء قدام ${cnt('cust')} · سلات ${cnt('cart')} · رضا ${cnt('sat')} · متابعات ${cnt('follow')}\n💰 بيعات: ${sold.length}${sold.length?' — طلبات: '+sold.map(x=>x.order).filter(Boolean).join('، '):''}\n📵 ما ردّوش: ${C.filter(x=>x.st==='noanswer').length}${left?`\n⏳ فاضل من مهام اليوم: ${left}`:''}${notes.length?'\n\n📝 أهم اللي حصل:\n'+notes.join('\n'):''}`;
+  const done=async()=>{try{await setDoc(doc(db,'dayreports',em+'__'+today),{rep:em,name:myName(),day:today,at:new Date().toISOString(),contacts:C.length,sales:sold.length})}catch(e){}if(motD)motD.sent={at:new Date().toISOString()};if(tab==='today')drawToday()};
+  try{if(navigator.share){await navigator.share({text:txt});await done();toast('اتبعت التقرير ✓');return}}catch(e){if(e&&e.name==='AbortError')return}
+  window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');await done()}
+/* 5pm nudge while the app is open */
+setInterval(()=>{if(role!=='rep'||viewAs||!motD||motD.sent)return;const dl=deadlineInfo();if(dl.mins<=0&&dl.mins>-120&&!$('dlg').open&&ls.get('ajdad_rep_nudge')!==ymd()){ls.set('ajdad_rep_nudge',ymd());
+  $('dlgBody').innerHTML=`<div class="nm">⏰ الساعة ${esc(dl.end)} — وقت تقرير اليوم</div><p class="sub" style="line-height:1.8">دوس الزرار والتقرير هيتجمّع لوحده من اللي سجّلته النهارده. اختار جروب الفريق في الواتساب وابعته.</p><button class="btn p" type="button" id="nSend" style="width:100%">📤 ابعت التقرير للجروب</button><button class="btn" value="x" type="submit" style="width:100%;margin-top:8px">بعدين</button>`;
+  $('nSend').onclick=()=>{$('dlg').close();sendDayReport()};$('dlg').showModal()}},60000);
 /* ---------- rep home: task capsules → one section at a time, with a way back ---------- */
 let hubSec=null,hubD=null,hubAt=0;
 async function loadHub(force){const em=viewAs||me.email.toLowerCase();if(hubD&&!force&&Date.now()-hubAt<6e4&&hubD.em===em)return hubD;
@@ -430,23 +464,26 @@ function hubGroups(){const today=ymd(),S=sentSet(),D=hubD||{carts:[],fus:[],lead
   return {cust,carts,sat,leads:{all:lOpen,hit:lHit},need:D.leads.filter(l=>l.status==='needproof'),reps:D.reps}}
 function drawToday(){if(hubSec)return drawSec(hubSec);
   const G=hubGroups(),dl=deadlineInfo(),S=sentSet();
-  const cap=(k,ic,t,g,sub,red)=>{const n=g.all.length,d=g.hit.length,pc=n?Math.round(100*d/n):0;return `<button type="button" class="cap${red?' red':''}${n&&d>=n?' ok':''}" data-sec="${k}"><span class="ic">${ic}</span><span class="t">${t}</span><span class="n">${n?`خلّصت <b>${d}</b> من ${n}`:'مفيش النهارده'}</span><span class="bar"><i style="width:${pc}%"></i></span>${sub?`<span class="s">${sub}</span>`:''}</button>`};
+  const cap=(k,ic,t,g,sub,red)=>{const n=g.all.length,d=g.hit.length,pc=n?Math.round(100*d/n):0;if(n&&d>=n&&!viewAs&&ls.get('ajdad_cheer_'+k)!==ymd()){ls.set('ajdad_cheer_'+k,ymd());setTimeout(()=>toast(`عاش! خلّصت ${t} 👏`),300)}return `<button type="button" class="cap${red?' red':''}${n&&d>=n?' ok':''}" data-sec="${k}"><span class="ic">${ic}</span><span class="t">${t}</span><span class="n">${n?`خلّصت <b>${d}</b> من ${n}`:'مفيش النهارده'}</span><span class="bar"><i style="width:${pc}%"></i></span>${sub?`<span class="s">${sub}</span>`:''}</button>`};
   const pendN=viewAs?0:pend.length,over=pend.filter(x=>x.day<ymd()||dl.over).length,needP=G.need.length;
   const tot=['cust','carts','sat'].reduce((a,k)=>a+G[k].all.length,0),totD=['cust','carts','sat'].reduce((a,k)=>a+G[k].hit.length,0);
   $('app').innerHTML=(viewAs?pvBar('today',plan&&plan.preview?'<span class="sub">(معاينة)</span>':''):'')+
    `<div class="card"><div class="row"><div><div class="sub">مهام النهارده ${esc(plan.date)}</div><div class="big">${totD} / ${tot}</div></div>${team.notice&&team.notice.text&&!viewAs?'<button class="btn sp" type="button" id="hubNotice" style="border-color:var(--red);color:var(--red)">⚠️ التعليمات</button>':''}</div><div class="prog"><i style="width:${tot?Math.round(100*totD/tot):0}%"></i></div>
     <div class="dl ${dl.over?'bad':dl.mins<90?'warn':''}">${dl.over?`⏰ الدوام خلص الساعة ${esc(dl.end)}`:`⏰ الدوام لحد ${esc(dl.end)} — فاضل ${dl.txt}`}</div></div>
+   ${!viewAs&&role==='rep'?(()=>{const dl2=deadlineInfo(),sent=motD&&motD.sent;return sent?`<div class="dl" style="margin-bottom:10px">📤 تقرير النهارده اتبعت الساعة ${esc(new Date(sent.at).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}))} ✓ — <a href="#" id="hubReport2">ابعته تاني</a></div>`:`<button type="button" class="cap ${dl2.mins<=15?'red':'gold'} wide" id="hubReport"><span class="ic">📤</span><span class="t">تقرير اليوم للجروب</span><span class="n">${dl2.mins<=15?'<b>وقته دلوقتي</b> — ':''}دوسة واحدة والتقرير يتجمّع لوحده</span></button>`})():''}
    ${G.reps.length?`<button type="button" class="cap red wide" data-sec="reps"><span class="ic">📩</span><span class="t">عملاء ردّوا ومحوّلين لك</span><span class="n"><b>${G.reps.length}</b> — رد عليهم الأول</span></button>`:''}
    ${pendN?`<button type="button" class="cap ${over?'red':'gold'} wide" data-sec="pend"><span class="ic">${over?'⛔':'📨'}</span><span class="t">بعتّلهم ومستني تقريرهم</span><span class="n"><b>${pendN}</b>${over?` — منهم ${over} الدوام خلص عليهم`:' — تابع ردودهم واكتب التقرير'}</span></button>`:''}
    <div class="caps">${cap('cust','👥','عملاء اليوم',G.cust,plan.late&&plan.late.length?`${plan.late.length} متأخر من أيام فاتت`:'عملاء قدام نرجّعهم يشتروا',plan.late&&plan.late.length)}${cap('sat','⭐','رضا العملاء',G.sat,'استلموا طلبهم — اسألهم عن تجربتهم')}${cap('carts','🛒','السلات المتروكة',G.carts,'سابوا منتجات في السلة ماكملوش')}${cap('leads','🔁','متابعات النهارده',G.leads,'افتح المحادثة واكتب لقيت إيه')}</div>${needP?`<button type="button" class="cap red wide" data-sec="need"><span class="ic">✍️</span><span class="t">محتاجين إثبات</span><span class="n"><b>${needP}</b> — كلّمتهم قبل كده وماتسجلوش</span></button>`:''}`;
   $('app').querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{pushNav();hubSec=b.dataset.sec;scrollTo(0,0);drawSec(hubSec)});
   if($('hubNotice'))$('hubNotice').onclick=()=>showNotice(true);
+  if($('hubReport'))$('hubReport').onclick=sendDayReport;if($('hubReport2'))$('hubReport2').onclick=e=>{e.preventDefault();sendDayReport()};
+  {const em_=viewAs||me.email.toLowerCase();const mc=document.createElement('div');mc.innerHTML=motivationCard(em_);if(mc.firstChild)$('app').append(mc.firstChild);if(!motD||motD.em!==em_)loadMotivation(em_).then(()=>{if(tab==='today'&&!hubSec)drawToday()})}
   if(viewAs)bindPv();
   if(!hubD||hubD.em!==(viewAs||me.email.toLowerCase()))loadHub(true).then(()=>{if(tab==='today'&&!hubSec)drawToday()});
 }
 function secHead(t,sub){return `<div class="card noprint" style="position:sticky;top:0;z-index:5"><div class="row"><button type="button" class="btn" id="secBack">→ رجوع</button><div class="sp" style="text-align:end"><div class="nm">${t}</div>${sub?`<div class="sub">${sub}</div>`:''}</div></div></div>`}
 const divider=(t,n)=>`<div class="divider"><span>${t} · ${n}</span></div>`;
-async function refreshHub(){await loadHub(true);if(tab==='today')drawToday()}
+async function refreshHub(){await loadHub(true);if(role==='rep')await loadMotivation(me.email.toLowerCase());if(tab==='today')drawToday()}
 function drawSec(k){const G=hubGroups(),S=sentSet(),today=ymd(),done=new Set(plan.done||[]);let html='',bind=()=>{};
   if(k==='cust'){const lateS=new Set(plan.late||[]);const rank=c=>lateS.has(c.id)?0:plan.due.includes(c.id)?1:2;
     const card=c=>custCard(c,done.has(c.id),plan.due.includes(c.id),lateS.has(c.id)?(plan.lateFrom||{})[c.id]:null);
@@ -550,7 +587,7 @@ function logDialog(c,cart,opts){
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
       if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
       if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
-      await b.commit();markLogged(c.id);
+      await b.commit();markLogged(c.id);bumpStats(cart?'carts':'cust',st==='sold');
       if(!cart){try{const lb=writeBatch(db);leadWrite(lb,lref,ld,c,em,st,{when,wDay,note,ord,val,cid:cref.id});await lb.commit()}catch(e){console.warn('lead',e)}}
       if(cart){Object.assign(cart,{st,next:next||'',lc:ymd(),ln:note,firstContact:cart.firstContact||new Date().toISOString()});$('dlg').close();toast('اتسجل ✓');if(tab==='today')refreshHub();else drawCarts();return}
       Object.assign(c,{st,next,ln:note});$('dlg').close();toast(st==='sold'?'اتسجلت البيعة ✓':LEAD_ST.includes(st)?`اتسجل ✓ — ودخل متابعاتك ${leadWin()} أيام`:'اتسجل ✓');if(tab==='today')refreshHub();else if(tab==='leads')viewLeads();
@@ -685,9 +722,10 @@ async function viewAdmin(){
     const hr=new Date().getHours(),inShift=hr>=9&&hr<18,cartsLate=!SY.carts||(inShift&&Date.now()-Date.parse(SY.carts)>3*36e5),ordLate=!SY.orders||Date.now()-Date.parse(SY.orders)>26*36e5;
     const syncH=`<div class="dl ${cartsLate||ordLate?'bad':''}" style="margin-bottom:10px">🔄 آخر سحب للسلات: ${ago(SY.carts)} · آخر تحديث لطلبات سلة: ${ago(SY.orders)}${cartsLate||ordLate?' — المزامنة متأخرة: افتح Chrome تايم ماركتينج على جهاز islam':''}</div>`;
     const [sh,sm]=String(team.startBy||'12:00').split(':').map(Number),pastStart=new Date().getHours()*60+new Date().getMinutes()>=sh*60+(sm||0);
+    const DR={};try{(await getDocs(query(collection(db,'dayreports'),where('day','==',today)))).docs.forEach(d=>{DR[d.data().rep]=d.data()})}catch(e){}
     const LS={};try{const m30=addDays(-30);(await getDocs(collection(db,'leads'))).docs.forEach(d=>{const l=d.data();const t=LS[l.rep]=LS[l.rep]||{open:0,need:0,won:0,rev:0,lost:0,flag:0};if(l.status==='won'&&l.check&&l.check!=='ok')t.flag++;if(l.status==='open')t.open++;if(l.status==='needproof')t.need++;if(l.status==='won'&&(l.wonAt||'').slice(0,10)>=m30){t.won++;t.rev+=+l.value||0}if(['lost','noreply','closed'].includes(l.status)&&(l.closedAt||'').slice(0,10)>=m30)t.lost++})}catch(e){}
     const tdy={};cs.docs.forEach(d=>{const x=d.data();const t=tdy[x.rep]=tdy[x.rep]||{n:0,cart:0,sat:0};t.n++;if(x.cart)t.cart++;if(x.followup)t.sat++});
-    $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div>${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}${t.flag?` · <b style="color:var(--red)">⚠️ ${t.flag} بيعة عليها ملاحظة — شوفها في المتابعات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
+    $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span class="sp">النهارده: ${p?`${dn} / ${tot}`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div><div class="prog"><i style="width:${tot?Math.round(100*dn/tot):0}%"></i></div>${DR[e]?`<div class="sub" style="color:#2e7d32">📤 بعت تقرير اليوم الساعة ${esc(new Date(DR[e].at).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}))} ✓</div>`:deadlineInfo().over?`<div class="sub" style="color:var(--red)">📤 لسه ما بعتش تقرير اليوم</div>`:''}${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}${t.flag?` · <b style="color:var(--red)">⚠️ ${t.flag} بيعة عليها ملاحظة — شوفها في المتابعات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
     $('app').querySelectorAll('[data-asv]').forEach(b=>b.onclick=()=>previewViewer(b.dataset.asv));$('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{pushNav();viewAs=b.dataset.as;tab='today';hubSec=null;viewToday();scrollTo(0,0)});
     $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
@@ -879,7 +917,7 @@ function satDialog(f){
       b.set(cref,{p:f.p,n:f.n,c:f.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st:ans==='yes'?'sat':'noanswer',order:f.order||'',verified:false,next:'',note,rating:ans==='yes'?r:0,followup:f.id,hasProof:true});
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       const upd=ans==='yes'?{status:'done',rating:r,onTime,asExpected,comment:note.slice(0,300),complaint,complaintStatus:complaint?'open':'',doneAt:new Date().toISOString()}:(f.tries||0)>=2?{status:'noanswer',tries:(f.tries||0)+1,doneAt:new Date().toISOString()}:{due:addDays(2),tries:(f.tries||0)+1};
-      b.update(doc(db,'followups',f.id),upd);await b.commit();markLogged(f.p);Object.assign(f,upd);$('dlg').close();toast(complaint?'اتسجل — واتفتحت شكوى للإدارة':'اتسجل ✓');if(tab==='today')refreshHub();else drawSat()}
+      b.update(doc(db,'followups',f.id),upd);await b.commit();markLogged(f.p);bumpStats('sat',false);Object.assign(f,upd);$('dlg').close();toast(complaint?'اتسجل — واتفتحت شكوى للإدارة':'اتسجل ✓');if(tab==='today')refreshHub();else drawSat()}
     catch(e){$('sSave').disabled=false;$('sMsg').textContent='ما اتحفظش: '+(e.code||e.message)}};
   $('dlg').showModal();
 }
