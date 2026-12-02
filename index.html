@@ -390,7 +390,7 @@ async function loadPlan(){
   const due=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('next','<=',today),orderBy('next'),limit(quota*2)));
   const dueIds=due.docs.filter(d=>d.data().next&&!['sold','notint','wrong','dnc'].includes(d.data().st)).map(d=>d.id);
   let busy=0;try{const [cs,fs]=await Promise.all([getDocs(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open'))),getDocs(query(collection(db,'followups'),where('rep','==',em)))]);
-    busy=cs.docs.filter(d=>{const k=d.data();return !k.st||k.st==='new'||(k.next&&k.next<=today)}).length+fs.docs.filter(d=>{const f=d.data();return f.status==='open'&&f.due<=today}).length}catch(e){}
+    busy=cs.docs.filter(d=>{const k=d.data();return !k.st||k.st==='new'||(k.next&&k.next<=today)}).length+Math.min(satCap(),fs.docs.filter(d=>{const f=d.data();return f.status==='open'&&f.due<=today}).length)}catch(e){}
   /* carts and satisfaction calls come first: they take seats from today's new customers */
   let fresh=[];const need=Math.max(0,quota-dueIds.length-busy);
   const cool=addDays(-7),recent=d=>(d.cartAt&&d.cartAt>=cool)||(d.lc&&d.lc>=cool);
@@ -454,7 +454,10 @@ let hubSec=null,hubD=null,hubAt=0;
 async function loadHub(force){const em=viewAs||me.email.toLowerCase();if(hubD&&!force&&Date.now()-hubAt<6e4&&hubD.em===em)return hubD;
   const g=async q=>{try{return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return []}};
   const [carts,fus,leads,reps]=await Promise.all([g(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open'))),g(query(collection(db,'followups'),where('rep','==',em))),g(query(collection(db,'leads'),where('rep','==',em))),viewAs?[]:g(query(collection(db,'replies'),where('to','==',em),where('status','==','open')))]);
+  /* satisfaction that stayed unanswered past its window drops out (too late to ask about the experience) */
+  if(!viewAs&&role==='rep'){const cut=addDays(-satExpire());for(const f of fus.filter(f=>f.status==='open'&&f.due<cut)){try{await updateDoc(doc(db,'followups',f.id),{status:'expired',doneAt:new Date().toISOString()});f.status='expired'}catch(e){}}}
   hubD={em,carts,fus,leads,reps};hubAt=Date.now();return hubD}
+const satCap=()=>+(team.satDaily||10),satExpire=()=>+(team.satExpire||7);
 const sentSet=()=>new Set(viewAs?[]:pend.map(x=>x.p));
 function hubGroups(){const today=ymd(),S=sentSet(),D=hubD||{carts:[],fus:[],leads:[],reps:[]};
   const done=new Set(plan.done||[]);
@@ -462,7 +465,9 @@ function hubGroups(){const today=ymd(),S=sentSet(),D=hubD||{carts:[],fus:[],lead
   const cTodo=D.carts.filter(k=>!k.st||k.st==='new'||(k.next&&k.next<=today)),cHit=D.carts.filter(k=>k.lc===today||S.has(k.p));
   const carts={all:[...new Map([...cTodo,...cHit].map(k=>[k.id,k])).values()],hit:cHit};
   const sDue=D.fus.filter(f=>f.status==='open'&&f.due<=today),sHit=D.fus.filter(f=>(f.doneAt||'').slice(0,10)===today||(f.status==='open'&&S.has(f.p)));
-  const sat={all:[...new Map([...sDue,...sHit].map(f=>[f.id,f])).values()],hit:sHit};
+  /* at most satCap() a day: the rep's own sales first, then the freshest deliveries; the rest wait for the next days */
+  const hitIds=new Set(sHit.map(f=>f.id)),rest=sDue.filter(f=>!hitIds.has(f.id)).sort((a,b)=>(!!b.via-!!a.via)||String(b.due).localeCompare(String(a.due)));
+  const sat={all:[...sHit,...rest.slice(0,Math.max(0,satCap()-sHit.length))],hit:sHit,backlog:Math.max(0,rest.length-Math.max(0,satCap()-sHit.length))};
   const lOpen=D.leads.filter(l=>l.status==='open'&&l.until>=today),lHit=lOpen.filter(l=>(l.lastAt||'').slice(0,10)===today);
   return {cust,carts,sat,leads:{all:lOpen,hit:lHit},need:D.leads.filter(l=>l.status==='needproof'),reps:D.reps}}
 function drawToday(){if(hubSec)return drawSec(hubSec);
@@ -476,7 +481,7 @@ function drawToday(){if(hubSec)return drawSec(hubSec);
    ${!viewAs&&role==='rep'?(()=>{const dl2=deadlineInfo(),sent=motD&&motD.sent;return sent?`<div class="dl" style="margin-bottom:10px">📤 تقرير النهارده اتبعت الساعة ${esc(new Date(sent.at).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}))} ✓ — <a href="#" id="hubReport2">ابعته تاني</a></div>`:`<button type="button" class="cap ${dl2.mins<=15?'red':'gold'} wide" id="hubReport"><span class="ic">📤</span><span class="t">تقرير اليوم للجروب</span><span class="n">${dl2.mins<=15?'<b>وقته دلوقتي</b> — ':''}دوسة واحدة والتقرير يتجمّع لوحده</span></button>`})():''}
    ${G.reps.length?`<button type="button" class="cap red wide" data-sec="reps"><span class="ic">📩</span><span class="t">عملاء ردّوا ومحوّلين لك</span><span class="n"><b>${G.reps.length}</b> — رد عليهم الأول</span></button>`:''}
    ${pendN?`<button type="button" class="cap ${over?'red':'gold'} wide" data-sec="pend"><span class="ic">${over?'⛔':'📨'}</span><span class="t">بعتّلهم ومستني تقريرهم</span><span class="n"><b>${pendN}</b>${over?` — منهم ${over} الدوام خلص عليهم`:' — تابع ردودهم واكتب التقرير'}</span></button>`:''}
-   <div class="caps">${cap('cust','👥','عملاء اليوم',G.cust,plan.late&&plan.late.length?`${plan.late.length} متأخر من أيام فاتت`:'عملاء قدام نرجّعهم يشتروا',plan.late&&plan.late.length)}${cap('sat','⭐','رضا العملاء',G.sat,'استلموا طلبهم — اسألهم عن تجربتهم')}${cap('carts','🛒','السلات المتروكة',G.carts,'سابوا منتجات في السلة ماكملوش')}${cap('leads','🔁','متابعات النهارده',G.leads,'افتح المحادثة واكتب لقيت إيه')}</div>${needP?`<button type="button" class="cap red wide" data-sec="need"><span class="ic">✍️</span><span class="t">محتاجين إثبات</span><span class="n"><b>${needP}</b> — كلّمتهم قبل كده وماتسجلوش</span></button>`:''}`;
+   <div class="caps">${cap('cust','👥','عملاء اليوم',G.cust,plan.late&&plan.late.length?`${plan.late.length} متأخر من أيام فاتت`:'عملاء قدام نرجّعهم يشتروا',plan.late&&plan.late.length)}${cap('sat','⭐','رضا العملاء',G.sat,G.sat.backlog?`اسألهم عن تجربتهم — و${G.sat.backlog} مستنيين الأيام الجاية`:'استلموا طلبهم — اسألهم عن تجربتهم')}${cap('carts','🛒','السلات المتروكة',G.carts,'سابوا منتجات في السلة ماكملوش')}${cap('leads','🔁','متابعات النهارده',G.leads,'افتح المحادثة واكتب لقيت إيه')}</div>${needP?`<button type="button" class="cap red wide" data-sec="need"><span class="ic">✍️</span><span class="t">محتاجين إثبات</span><span class="n"><b>${needP}</b> — كلّمتهم قبل كده وماتسجلوش</span></button>`:''}`;
   $('app').querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{pushNav();hubSec=b.dataset.sec;scrollTo(0,0);drawSec(hubSec)});
   if($('hubNotice'))$('hubNotice').onclick=()=>showNotice(true);
   if($('hubReport'))$('hubReport').onclick=sendDayReport;if($('hubReport2'))$('hubReport2').onclick=e=>{e.preventDefault();sendDayReport()};
@@ -828,7 +833,7 @@ function cartCard(k){
   ${k.outcome==='open'&&k.st&&k.st!=='new'&&k.next?`<div class="dl ${k.next<ymd()?'bad':k.next===ymd()?'warn':''}">${k.next<ymd()?`⏰ معاد المتابعة كان ${esc(k.next)} — متأخر ${daysSince(k.next)} يوم`:k.next===ymd()?`⏰ متابعة النهارده قبل الساعة ${esc(deadlineInfo().end)}`:`⏰ المتابعة الجاية ${esc(k.next)}`}</div>`:''}
   ${k.outcome==='open'&&(!k.st||k.st==='new')?(()=>{const r=cartDeadline(k)-Date.now();return `<div class="dl ${r<0?'bad':r<36e5?'warn':''}">${r<0?`⏰ متأخر ${fmtDur(r)} — كان لازم يتكلم خلال ${slaH()} ساعة من ترك السلة`:`⏰ لازم يتكلم خلال ${fmtDur(r)} (قبل ${new Date(cartDeadline(k)).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})})`}</div>`})():k.firstContact?`<div class="sub" style="margin-top:8px">اتكلم بعد ${fmtDur(Date.parse(k.firstContact)-Date.parse(k.created))} من ترك السلة${Date.parse(k.firstContact)>cartDeadline(k)?' — <b style="color:var(--red)">متأخر</b>':' — في المعاد ✓'}</div>`:''}
   ${k.ln?`<div class="cc-last">${esc(k.ln)}</div>`:''}
-  <div class="cc-act noprint">${k.p?`<a class="btn wa" data-k="cart" data-ref="${esc(k.id)}" data-n="${esc(k.n||'')}" href="${cartWa(k)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>`:''}${role==='rep'&&k.outcome==='open'&&k.p?`<button class="btn g" type="button" data-clog="${esc(k.id)}">سجّل التواصل</button>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
+  <div class="cc-act noprint">${k.p?`<a class="btn wa" data-k="cart" data-ref="${esc(k.id)}" data-n="${esc(k.n||'')}" href="${cartWa(k)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>`:''}${role==='rep'&&k.outcome==='open'&&k.p?`<button class="btn g" type="button" data-clog="${esc(k.id)}">سجّل التواصل</button>`:''}${k.n?`<a class="btn" data-free="1" href="https://s.salla.sa/marketing/carts?keyword=${encodeURIComponent((k.n||'').trim())}" target="_blank" rel="noopener" style="grid-column:1/-1">🛒 افتح السلة في سلة</a>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
 }
 /* sync hooks used by the scheduled task (admin session only) */
 window.__openCarts=async()=>{if(role!=='admin')throw new Error('admin only');const s=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));return s.docs.map(d=>({id:d.id,cid:d.data().cid,created:d.data().created}))};
