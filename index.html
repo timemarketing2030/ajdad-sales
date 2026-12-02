@@ -417,7 +417,7 @@ async function viewToday(){
 }
 /* ---------- motivation + daily report ---------- */
 function bumpStats(kind,sold){if(role!=='rep')return;const em=me.email.toLowerCase();
-  setDoc(doc(db,'stats',em+'__'+ymd()),{rep:em,name:myName(),day:ymd(),contacts:increment(1),[kind]:increment(1),...(sold?{sales:increment(1)}:{})},{merge:true}).catch(()=>{})}
+  setDoc(doc(db,'stats',em+'__'+ymd()),{rep:em,name:myName(),day:ymd(),...(kind?{contacts:increment(1),[kind]:increment(1)}:{}),...(sold?{sales:increment(1)}:{})},{merge:true}).catch(()=>{})}
 let motD=null;
 async function loadMotivation(em){const m0=ymd().slice(0,8)+'01',w7=addDays(-6);
   let rows=[];try{rows=(await getDocs(query(collection(db,'stats'),where('day','>=',m0<w7?m0:w7)))).docs.map(d=>d.data())}catch(e){}
@@ -830,7 +830,7 @@ function couponBox(k){const c=k.coupon;if(!c||!c.code||k.outcome!=='open')return
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cpy]');if(!b)return;const t=b.dataset.cpy;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('اتنسخ الكود ✓'),()=>prompt('انسخ الكود',t))});
 function cartCard(k){
   const ini=(k.n||'؟').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('');
-  const oc=k.outcome==='won'?'<span class="tag ok">اشترى ✓</span>':k.outcome==='lost'?'<span class="tag">ما اشترى</span>':'<span class="tag due">مفتوحة</span>';
+  const oc=k.outcome==='won'?(k.wonCheck==='self'?'<span class="tag">اشترى لوحده</span>':k.wonCheck==='rep'?'<span class="tag ok">اشترى بعد تواصلك ✓</span>':'<span class="tag ok">اشترى ✓</span>'):k.outcome==='lost'?'<span class="tag">ما اشترى</span>':'<span class="tag due">مفتوحة</span>';
   return `<article class="cc${k.outcome==='won'?' isvip':''}" ${k.outcome!=='open'?'style="opacity:.8"':''}>
   <div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(k.n||'عميل')}</div><div class="sub">${esc(k.c||'')} · ${esc(cartAge(k.created))}${role!=='rep'?' · '+esc(repName(k.rep||'')):''}</div></div><div class="cc-tags">${oc}${k.st&&k.st!=='new'?`<span class="tag">${esc(ST[k.st]||k.st)}</span>`:''}</div></div>
   <div class="cc-stats"><div><b>${fmt(k.total)}</b><span>ر.س في السلة</span></div><div><b>${(k.items||[]).reduce((a,x)=>a+(+x.q||1),0)}</b><span>قطعة</span></div><div><b>${k.outcome==='won'?esc(k.wonOrder||'✓'):k.p?'عنده جوال':'—'}</b><span>${k.outcome==='won'?'رقم الطلب':'التواصل'}</span></div></div>
@@ -897,7 +897,7 @@ function drawSat_(fus,all){
 function satCard(f){
   const ini=(f.n||'؟').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join(''),late=f.status==='open'&&f.due<ymd();
   return `<article class="cc${f.complaint&&f.complaintStatus!=='closed'?' isvip':''}"><div class="cc-top"><div class="av">${esc(ini)}</div><div class="cc-id"><div class="nm">${esc(f.n||'عميل')}</div><div class="sub">${esc(f.c||'')} · طلب ${esc(f.order||'')} · ${f.deliveredAt?'اتسلّم '+esc(new Date(f.deliveredAt).toLocaleDateString('ar-EG',{day:'numeric',month:'short'})):esc(f.orderAt||'')}${role!=='rep'?' · '+esc(repName(f.rep||'')):''}</div></div><div class="cc-tags">${f.status==='done'?`<span class="tag ok" style="font-size:14px">${stars(f.rating)}</span>`:f.status==='noanswer'?'<span class="tag">ما ردّ</span>':f.status==='wait'?'<span class="tag">مستني يوصل الطلب</span>':late?`<span class="tag due">متأخرة ${daysSince(f.due)} يوم</span>`:`<span class="tag">${esc(f.due)}</span>`}</div></div>
-  ${f.via?`<div style="margin-top:8px"><span class="tag" style="background:${f.via==='cart'?'#e3f2fd;color:#1565c0':'#e8f5e9;color:#2e7d32'};font-weight:700">${f.via==='cart'?'🛒 بيعة من سلة متروكة':'🔁 بيعة من العملاء القدام'} — ${esc(f.soldBy===(me&&me.email||'').toLowerCase()&&role==='rep'?'بيعتك انت':repName(f.soldBy||f.rep||''))}</span></div>`:''}
+  ${f.via?`<div style="margin-top:8px"><span class="tag" style="background:${f.via==='cart'?'#e3f2fd;color:#1565c0':'#e8f5e9;color:#2e7d32'};font-weight:700">${f.via==='cart'?'🛒 بيعة من سلة متروكة':f.via==='sat'?'⭐ بيعة من متابعة الرضا':'🔁 بيعة من العملاء القدام'} — ${esc(f.soldBy===(me&&me.email||'').toLowerCase()&&role==='rep'?'بيعتك انت':repName(f.soldBy||f.rep||''))}</span></div>`:''}
   ${f.prod?`<div class="cc-prods" style="margin-top:8px"><span>${esc(f.prod)}</span></div>`:''}
   ${f.assumed&&f.status==='open'?`<div class="dl warn" style="margin-top:8px">📦 حالته في سلة لسه «${esc(f.sallaStatus||'جاري التوصيل')}» من ${esc(f.orderAt||'')} — غالباً وصل. اسأله الأول «وصلك الطلب؟» ولو ماوصلش سجّلها شكوى.</div>`:''}
   ${f.status==='wait'?'<div class="sub" style="margin-top:8px">⏳ هيتحوّل لمستحق تلقائي تاني يوم ما المندوب يسلّم الطلب.</div>':''}
@@ -913,6 +913,7 @@ function satDialog(f){
   <label class="f">رد العميل؟<select id="sAns"><option value="yes">رد</option><option value="no">ما ردّ</option></select></label>
   <div id="sForm"><div class="f" style="margin-top:10px">تقييم العميل<div class="row" id="sStars" style="font-size:30px;color:var(--gold);gap:2px">${[1,2,3,4,5].map(i=>`<button type="button" class="btn" data-r="${i}" style="min-width:48px;font-size:22px">☆</button>`).join('')}</div></div>
   <div class="row"><label class="f" style="flex:1">التوصيل في المعاد؟<select id="sOn"><option value="1">أيوه</option><option value="0">لأ، اتأخر</option></select></label><label class="f" style="flex:1">المنتج زي ما توقّع؟<select id="sExp"><option value="1">أيوه</option><option value="0">لأ</option></select></label></div></div>
+  <label class="f">💰 طلب تاني؟ رقم الطلب الجديد في سلة (لو فيه)<input id="sOrd" inputmode="numeric" placeholder="سيبه فاضي لو ماطلبش"><span class="sub" style="font-weight:400">بيتحسب بيعة ليك بعد ما نتأكد منه من سلة</span></label>
   <label class="f">تقرير المحادثة (إجباري)<textarea id="sNote" rows="3" placeholder="العميل قال إيه بالظبط؟ أي ملاحظة على المنتج أو التوصيل أو التغليف"></textarea></label>
   <label class="f">إثبات — سكرين شوت من المحادثة (إجباري)<input id="sShot" type="file" accept="image/*"></label><img id="sPrev" class="shot hide" alt="">
   <button class="btn p" id="sSave" type="button" style="width:100%;margin-top:12px">حفظ</button><p class="sub" id="sMsg"></p>`;
@@ -927,13 +928,19 @@ function satDialog(f){
     if(!shot)return $('sMsg').textContent='لازم سكرين شوت.';
     if(ans==='yes'&&!r)return $('sMsg').textContent='اختار التقييم من 1 لـ 5.';
     if(ans==='yes'&&note.length<10)return $('sMsg').textContent='اكتب العميل قال إيه.';
+    const nOrd=($('sOrd').value||'').replace(/\D/g,'');if(nOrd&&!/^\d{6,12}$/.test(nOrd))return $('sMsg').textContent='رقم الطلب الجديد مش مظبوط.';
+    if(nOrd&&nOrd===String(f.order||''))return $('sMsg').textContent='ده رقم الطلب القديم — اكتب رقم الطلب الجديد.';
     $('sSave').disabled=true;const em=me.email.toLowerCase();
     try{const b=writeBatch(db);const cref=doc(collection(db,'contacts'));
       const onTime=$('sOn').value==='1',asExpected=$('sExp').value==='1',complaint=ans==='yes'&&(r<=3||!onTime||!asExpected);
-      b.set(cref,{p:f.p,n:f.n,c:f.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st:ans==='yes'?'sat':'noanswer',order:f.order||'',verified:false,next:'',note,rating:ans==='yes'?r:0,followup:f.id,hasProof:true});
+      b.set(cref,{p:f.p,n:f.n,c:f.c||'',rep:em,repName:myName(),at:serverTimestamp(),day:ymd(),st:ans==='yes'?'sat':'noanswer',satOrder:f.order||'',order:'',verified:false,next:'',note,rating:ans==='yes'?r:0,followup:f.id,hasProof:true});
       b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       const upd=ans==='yes'?{status:'done',rating:r,onTime,asExpected,comment:note.slice(0,300),complaint,complaintStatus:complaint?'open':'',doneAt:new Date().toISOString()}:(f.tries||0)>=2?{status:'noanswer',tries:(f.tries||0)+1,doneAt:new Date().toISOString()}:{due:addDays(2),tries:(f.tries||0)+1};
-      b.update(doc(db,'followups',f.id),upd);await b.commit();markLogged(f.p);bumpStats('sat',false);Object.assign(f,upd);$('dlg').close();toast(complaint?'اتسجل — واتفتحت شكوى للإدارة':'اتسجل ✓');if(tab==='today')refreshHub();else drawSat()}
+      if(nOrd){const sref=doc(collection(db,'contacts'));const now_=new Date().toISOString();
+        b.set(sref,{p:f.p,n:f.n,c:f.c||'',rep:em,repName:myName(),at:serverTimestamp(),when:now_,day:ymd(),st:'sold',order:nOrd,verified:false,next:'',note:'طلب تاني أثناء متابعة الرضا — '+note.slice(0,200),value:0,tpl:'رضا',hasProof:true,fromSat:f.id});
+        b.set(doc(db,'proofs',sref.id),{rep:em,proof:shot});
+        b.set(doc(db,'followups','r'+nOrd),{p:f.p,n:f.n,c:f.c||'',rep:em,via:'sat',soldBy:em,order:nOrd,value:0,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'})}
+      b.update(doc(db,'followups',f.id),upd);await b.commit();markLogged(f.p);bumpStats('sat',false);if(nOrd)bumpStats(null,true);Object.assign(f,upd);$('dlg').close();toast(nOrd?'اتسجل ✓ والطلب الجديد هيتحسب بيعة بعد التأكيد':complaint?'اتسجل — واتفتحت شكوى للإدارة':'اتسجل ✓');if(tab==='today')refreshHub();else drawSat()}
     catch(e){$('sSave').disabled=false;$('sMsg').textContent='ما اتحفظش: '+(e.code||e.message)}};
   $('dlg').showModal();
 }
@@ -963,9 +970,9 @@ window.__upsertOrders=async(list)=>{
         if(mine[0]>oAt+GRACE)return 'before_contact';
         const lastBefore=mine.filter(t=>t<=oAt+GRACE).pop();if(oAt-lastBefore>W)return 'too_late';return 'ok'};
       const claimedBy=new Set();
-      for(const d of byOrd.docs){const x=d.data();if(x.check&&x.check!=='pending'&&x.value){if(x.verified&&!seller){seller=x.rep;sVia=x.cart?'cart':'cust'}continue}
+      for(const d of byOrd.docs){const x=d.data();if(x.check&&x.check!=='pending'&&x.value){if(x.verified&&!seller){seller=x.rep;sVia=x.cart?'cart':x.fromSat?'sat':'cust'}continue}
         let r=judge(x.rep,x.p);if(r==='ok'&&[...claimedBy].some(e=>e!==x.rep))r='claimed';if(r==='ok')claimedBy.add(x.rep);
-        b.update(d.ref,{verified:r==='ok',check:r,checkedAt:new Date().toISOString(),value:val_,items:items_,orderAt:o.at||o.date});n++;if(r==='ok'){ver++;if(!seller){seller=x.rep;sVia=x.cart?'cart':'cust'}}}
+        b.update(d.ref,{verified:r==='ok',check:r,checkedAt:new Date().toISOString(),value:val_,items:items_,orderAt:o.at||o.date});n++;if(r==='ok'){ver++;if(!seller){seller=x.rep;sVia=x.cart?'cart':x.fromSat?'sat':'cust'}}}
       for(const d of leadsOrd.docs){const l=d.data();if(l.check&&l.check!=='pending'&&l.value){if(l.verified&&!seller){seller=l.rep;sVia='cust'}continue}
         let r=judge(l.rep,l.p);if(r==='ok'&&[...claimedBy].some(e=>e!==l.rep))r='claimed';if(r==='ok')claimedBy.add(l.rep);
         b.update(d.ref,{verified:r==='ok',check:r,verifiedAt:new Date().toISOString(),value:val_,items:items_,orderDate:o.date});n++;if(r==='ok'&&!seller){seller=l.rep;sVia='cust'}}
@@ -975,6 +982,12 @@ window.__upsertOrders=async(list)=>{
         const start=Date.parse(l.firstAt||'')||Date.parse(l.from+'T00:00:00+03:00'),end=Date.parse(l.until+'T23:59:59+03:00');
         if(l.status!=='needproof'&&judge(l.rep,l.p)!=='ok')continue;
         if(oAt>=start-GRACE&&oAt<=end){b.update(d.ref,{status:'won',order:ref_,value:val_,items:items_,src:'salla',verified:true,check:'ok',wonAt:new Date().toISOString(),orderDate:o.date});won++;n++;seller=l.rep;sVia='cust';break}}
+      try{const cs_=await getDocs(query(collection(db,'carts'),where('p','==',o.p)));
+        for(const d of cs_.docs){const k=d.data();if(k.wonOrder&&k.wonOrder!==ref_)continue;if(k.wonCheck)continue;if(Date.parse(k.created||'')>oAt+GRACE)continue;
+          if(Date.parse(k.created||'')<oAt-14*864e5)continue;
+          const ok=!!k.rep&&k.st&&k.st!=='new'&&judge(k.rep,o.p)==='ok'&&![...claimedBy].some(e=>e!==k.rep);
+          b.set(d.ref,{outcome:'won',wonOrder:ref_,wonAt:k.wonAt||new Date().toISOString(),wonValue:val_,wonCheck:ok?'rep':'self',...(ok?{wonBy:k.rep}:{})},{merge:true});n++;
+          if(ok&&!seller){seller=k.rep;sVia='cart'}}}catch(e){console.warn('cartmatch',e)}
       try{const fr_=await getDoc(doc(db,'followups','r'+ref_));if(fr_.exists()&&!fr_.data().value){b.update(fr_.ref,{value:val_,prod:items_[0]||''});n++}}catch(e){}
       if(n>=400)await flush()}catch(e){console.warn('match',e)}
     const ref=doc(db,'customers',o.p);const ex=await getDoc(ref);let rp;
@@ -997,9 +1010,10 @@ window.__dayReport=async()=>{if(role!=='admin')throw new Error('admin only');con
   const g=async q=>{try{return (await getDocs(q)).docs.map(d=>d.data())}catch(e){return []}};
   const [cs,sn,ld,ck,ps]=await Promise.all([g(query(collection(db,'contacts'),where('day','==',today))),g(query(collection(db,'sends'),where('day','==',today))),g(collection(db,'leads')),g(query(collection(db,'carts'),where('outcome','==','won'))),g(query(collection(db,'plans'),where('date','==',today)))]);
   const out=reps.map(([e,n])=>{const c=cs.filter(x=>x.rep===e),s_=sn.filter(x=>x.rep===e),p=ps.find(x=>x.rep===e&&x.byRep);const sold=c.filter(x=>x.st==='sold');const lw=ld.filter(l=>l.rep===e&&l.status==='won'&&(l.wonAt||'').slice(0,10)===today);
-    return {name:n,plan:p?`${(p.done||[]).length}/${p.ids.length}`:'ما فتحش',contacts:c.length,carts:c.filter(x=>x.cart).length,sat:c.filter(x=>x.followup).length,opened:s_.length,noReport:s_.filter(x=>!x.logged).length,sold:sold.length,soldValue:sold.reduce((a,x)=>a+(+x.value||0),0),leadsWon:lw.length,openLeads:ld.filter(l=>l.rep===e&&l.status==='open').length,needProof:ld.filter(l=>l.rep===e&&l.status==='needproof').length}});
-  const cartsWonToday=ck.filter(k=>(k.wonAt||'').slice(0,10)===today).length;
-  return {date:today,reps:out,cartsWonToday}};
+    return {name:n,email:e,plan:p?`${(p.done||[]).length}/${p.ids.length}`:'ما فتحش',contacts:c.length,carts:c.filter(x=>x.cart).length,sat:c.filter(x=>x.followup).length,opened:s_.length,noReport:s_.filter(x=>!x.logged).length,sold:sold.length,soldValue:sold.reduce((a,x)=>a+(+x.value||0),0),leadsWon:lw.length,openLeads:ld.filter(l=>l.rep===e&&l.status==='open').length,needProof:ld.filter(l=>l.rep===e&&l.status==='needproof').length}});
+  const cw=ck.filter(k=>(k.wonAt||'').slice(0,10)===today),cartsWonToday=cw.length;
+  out.forEach(r=>{r.cartsWon=cw.filter(k=>k.wonCheck==='rep'&&k.wonBy===r.email).length});
+  return {date:today,reps:out,cartsWonToday,cartsWonByReps:cw.filter(k=>k.wonCheck==='rep').length,cartsWonAlone:cw.filter(k=>k.wonCheck==='self').length}};
 /* one-off correction: undo a double-counted order (admin) */
 window.__undoCount=async(list)=>{if(role!=='admin')throw new Error('admin only');let b=writeBatch(db),k=0;
   for(const x of list){const ref=doc(db,'customers',x.p);const c=(await getDoc(ref)).data();if(!c)continue;b.update(ref,{o:Math.max(1,(+c.o||1)-1),s:Math.max(0,Math.round((+c.s||0)-(+x.total||0))),ls:x.ls||c.ls});k++}
