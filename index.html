@@ -288,7 +288,7 @@ function startPend(){if(pendSub||role!=='rep')return;if(!document.getElementById
 function trackSend(a,ph){if(role!=='rep'||!ph||pend.some(x=>x.p===ph))return;const k=a.dataset.k||'cust',r={rep:me.email.toLowerCase(),repName:myName(),p:ph,n:a.dataset.n||'',k,ref:a.dataset.ref||'',at:new Date().toISOString(),day:ymd(),logged:false};pend.push(r);addDoc(collection(db,'sends'),r).catch(()=>{});const el=document.getElementById('pendBar');if(el)drawPend(el);if(tab==='today'&&plan)setTimeout(drawToday,400)}
 async function markLogged(p){if(role!=='rep')return;const L=pend.filter(x=>x.p===p&&x.id);pend=pend.filter(x=>x.p!==p);for(const x of L){try{await updateDoc(doc(db,'sends',x.id),{logged:true,loggedAt:new Date().toISOString()})}catch(e){}}}
 function drawPend(el,full){if(!pend.length){el.innerHTML='';return}
-  const today=ymd(),over=deadlineInfo().over,old=pend.filter(x=>x.day<today||over),now=full?pend.filter(x=>x.day>=today&&!over):[];
+  const today=ymd(),over=deadlineInfo().over&&!!team.lockAfterShift,old=pend.filter(x=>x.day<today||over),now=full?pend.filter(x=>x.day>=today&&!over):[];
   if(!full&&tab==='today'&&!hubSec){el.innerHTML='';return}
   const row=x=>`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><div style="flex:1;min-width:0"><b>${esc(x.n||x.p)}</b><div class="sub">${x.k==='cart'?'سلة متروكة':x.k==='sat'?'رضا العملاء':x.k==='lead'?'متابعة':'عميل'} · اتبعتله ${x.day<today?esc(x.day)+' ':''}${esc(new Date(x.at).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}))}</div></div><a class="btn wa" data-free="1" href="https://wa.me/${esc(x.p)}" target="_blank" rel="noopener" title="افتح المحادثة">${WA_SVG}</a><button class="btn g" type="button" data-plog="${esc(x.p)}">اكتب التقرير</button></div>`;
   el.innerHTML=(old.length?`<div class="card" style="border-color:var(--red)"><div class="nm" style="color:var(--red)">⛔ بعتّلهم ولسه ما بعتّش تقرير: ${old.length}</div><div class="sub">الدوام خلص عليهم — اكتب تقريرهم الأول، مش هتقدر تبعت لعميل جديد غير لما تخلّصهم.</div>${old.map(row).join('')}</div>`:'')
@@ -301,7 +301,7 @@ function drawPend(el,full){if(!pend.length){el.innerHTML='';return}
 document.addEventListener('click',e=>{const a=e.target.closest('a.wa');if(!a||a.dataset.free||!me||role==='viewer')return;
   const ph=(a.href.match(/wa\.me\/(\d+)/)||[])[1]||'';
   if(ph&&pend.some(x=>x.p===ph))return; /* already messaged: reopening the same chat is free */
-  if(role==='rep'&&strict()){const other=pend.filter(x=>x.p!==ph),over=deadlineInfo().over,old=other.filter(x=>x.day<ymd()||over);
+  if(role==='rep'&&strict()){const other=pend.filter(x=>x.p!==ph),over=deadlineInfo().over&&!!team.lockAfterShift,old=other.filter(x=>x.day<ymd()||over);
     if(old.length){e.preventDefault();e.stopPropagation();toast(`فيه ${old.length} بعتّلهم ولسه ما بعتّش تقريرهم — اكتب تقريرهم الأول وبعدين تقدر تبعت لعملاء جداد`);const el=document.getElementById('pendBar');if(el){drawPend(el);el.scrollIntoView({behavior:'smooth'})}return}}
   if(ph&&ph===paceP){trackSend(a,ph);return}
   const cap=+(team.waDaily||25),used=paceDay===ymd()?paceN:0;
