@@ -504,7 +504,7 @@ function drawSec(k){const G=hubGroups(),S=sentSet(),today=ymd(),done=new Set(pla
     html=secHead('👥 عملاء اليوم',`خلّصت ${hit.length} من ${G.cust.all.length}`)+`<div class="card" style="background:#fbf5ea;border-color:var(--gold)"><b>عملاء اشتروا مننا قبل كده.</b><div class="sub" style="margin-top:4px;line-height:1.8">كلّمهم نرجّعهم يشتروا تاني: عرّفهم بالجديد أو بالمنتج اللي بيحبوه.</div></div>`+divider('اتواصلت معاهم',hit.length)+(hit.map(card).join('')||'<div class="card sub center">لسه مابعتّش لحد.</div>')+divider('الباقي',rest.length)+(rest.map(card).join('')||'<div class="card center">خلّصتهم كلهم 👏</div>');
     bind=bindCards}
   else if(k==='carts'){const hit=G.carts.hit,rest=G.carts.all.filter(x=>!hit.includes(x));
-    html=secHead('🛒 السلات المتروكة',`خلّصت ${hit.length} من ${G.carts.all.length}`)+`<div class="card" style="background:#fbf5ea;border-color:var(--gold)"><b>دول عملاء حطوا منتجات في السلة وماكملوش الطلب.</b><div class="sub" style="margin-top:4px;line-height:1.8">اسألهم لو فيه حاجة وقّفتهم (الشحن، الدفع، سؤال عن المنتج) وساعدهم يكمّلوا.</div></div>`+divider('اتواصلت معاهم',hit.length)+(hit.map(cartCard).join('')||'<div class="card sub center">لسه مابعتّش لحد.</div>')+divider('الباقي',rest.length)+(rest.map(cartCard).join('')||'<div class="card center">مفيش سلات مستنية 👏</div>');
+    html=secHead('🛒 السلات المتروكة',`خلّصت ${hit.length} من ${G.carts.all.length}`)+`<div class="card" style="background:#fbf5ea;border-color:var(--gold)"><b>دول عملاء حطوا منتجات في السلة وماكملوش الطلب.</b><div class="sub" style="margin-top:4px;line-height:1.8">اسألهم لو فيه حاجة وقّفتهم (الشحن، الدفع، سؤال عن المنتج) وساعدهم يكمّلوا.</div></div>`+divider('اتواصلت معاهم',hit.length)+(hit.map(cartCard).join('')||'<div class="card sub center">لسه مابعتّش لحد.</div>')+divider('الباقي',rest.length)+(byPriority(rest).map(cartCard).join('')||'<div class="card center">مفيش سلات مستنية 👏</div>');
     bind=()=>{$('app').querySelectorAll('[data-clog]').forEach(b=>b.onclick=()=>{const x=G.carts.all.find(y=>y.id===b.dataset.clog);logDialog({id:x.p,n:x.n,c:x.c},x,b.dataset.sold?{st:'sold'}:undefined)});$('app').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm))}}
   else if(k==='sat'){const hit=G.sat.hit,rest=G.sat.all.filter(x=>!hit.includes(x));
     html=secHead('⭐ رضا العملاء',`خلّصت ${hit.length} من ${G.sat.all.length}`)+`<div class="card" style="background:#fbf5ea;border-color:var(--gold)"><b>دول عملاء استلموا طلبهم: المندوب سلّمهم امبارح (أو عدّى 10 أيام على تنفيذ الطلب لو شركة الشحن ماحدّثتش).</b><div class="sub" style="margin-top:4px;line-height:1.8">المطلوب نسألهم عن تجربتهم: الطلب وصل في معاده؟ المنتج زي ما توقعوا؟ يقيّموا من 1 لـ 5. مش رسالة بيع — لو فيه مشكلة سجّلها شكوى والإدارة هتتابعها.</div></div>`+divider('اتواصلت معاهم',hit.length)+(hit.map(satCard).join('')||'<div class="card sub center">لسه مابعتّش لحد.</div>')+divider('الباقي',rest.length)+(rest.map(satCard).join('')||'<div class="card center">مفيش حد مستني 👏</div>');
@@ -547,7 +547,10 @@ function custCard(c,isDone,isDue,lateFrom){
   </article>`;
 }
 function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]));$('app').querySelectorAll('.cc [data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm))}
-function msgFor(c,i){const L_=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL);const t=L_[i==null?pickTpl(c.id,L_):i];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return sig(vary(t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName()),c.id))}
+const REMIND_TPL=[{n:'تذكير لطيف',t:'هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد مرة ثانية، ما حبيت أزعجك بس حبيت أتأكد وصلتك رسالتي. إذا تحتاج أي شي أنا موجود.'},{n:'سؤال قصير',t:'مساك الله بالخير {الاسم}\nبس سؤال سريع: تبي أرسل لك صور أو أسعار {المنتج}؟ رد بكلمة وأخدمك على طول 🌿'},{n:'آخر محاولة',t:'هلا {الاسم}\nأعرف إنك مشغول، فهذي آخر رسالة مني 🌿 لو احتجت شي من أرض الأجداد في أي وقت، تواصل معي هنا وأخدمك بنفسي — {الموظف}'}];
+const isRemind=x=>x&&x.st==='noanswer';
+function remindMsg(x,p,prod,i){const t=REMIND_TPL[i==null?seedIdx(p,REMIND_TPL.length):i];return sig(t.t.replaceAll('{الاسم}',(x.n||'').split(' ')[0]).replaceAll('{المنتج}',prod||'منتجاتنا').replaceAll('{الموظف}',myName()))}
+function msgFor(c,i){if(isRemind(c)&&i==null)return remindMsg(c,c.id,(c.pr||'').split('،')[0].trim());const L_=(team.tpl&&team.tpl.length?team.tpl:DEF_TPL);const t=L_[i==null?pickTpl(c.id,L_):i];const prod=(c.pr||'').split('،')[0].trim()||'منتجاتنا';return sig(vary(t.t.replaceAll('{الاسم}',(c.n||'').split(' ')[0]).replaceAll('{المنتج}',prod).replaceAll('{الموظف}',myName()),c.id))}
 const waUrl=(c,i)=>`https://wa.me/${c.id}?text=${encodeURIComponent(msgFor(c,i))}`;
 
 /* ---------- log contact ---------- */
@@ -575,7 +578,7 @@ function logDialog(c,cart,opts){
   {const d=new Date(opts&&opts.when?opts.when:Date.now());d.setMinutes(d.getMinutes()-d.getTimezoneOffset());$('lWhen').value=d.toISOString().slice(0,16);
    const mn=new Date(Date.now()-7*864e5);mn.setMinutes(mn.getMinutes()-mn.getTimezoneOffset());$('lWhen').min=mn.toISOString().slice(0,16)}
   if(opts&&opts.st)$('lSt').value=opts.st;
-  const upd=()=>{const st=$('lSt').value;$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):'';if(st==='sold')$('lOrd').focus()};
+  const upd=()=>{const st=$('lSt').value;$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):'';if(st==='sold')$('lOrd').focus();const op=pend.some(x=>x.p===c.id)||paceP===c.id;$('lZone').style.opacity=st==='noanswer'&&op?.55:1;$('lZone').querySelector('b').textContent=st==='noanswer'&&op?'ما ردّش؟ مش محتاج سكرين — إنت فتحت له الواتساب من التطبيق':(opts&&opts.fromChat?'رجعت من الشات؟ دوس هنا واختار آخر لقطة':'ارفع سكرين شوت المحادثة')};
   $('lSt').onchange=upd;upd();bindQuick('lQuick','lNote',v=>{if(ST[v]){$('lSt').value=v;upd()}});$('lOrd').oninput=()=>{if($('lOrd').value.replace(/\D/g,'').length>=6&&$('lSt').value!=='sold'){$('lSt').value='sold';upd()}};
   $('lTpl').value=String(cart?seedIdx(cart.p,tpls.length):pickTpl(c.id,tpls));
   $('lTpl').onchange=()=>$('lWa').href=wa(+$('lTpl').value);
@@ -585,7 +588,8 @@ function logDialog(c,cart,opts){
   $('lSave').onclick=async()=>{
     const st=$('lSt').value,ord=$('lOrd').value.replace(/\D/g,''),note=$('lNote').value.trim().slice(0,1500),next=$('lNext').value,interest=$('lInt').value.trim().slice(0,200),objection=$('lObj').value;
     if(note.length<15&&!['noanswer','wrong'].includes(st))return $('lMsg').textContent='اكتب تقرير المحادثة: العميل قال إيه وإنت رديت بإيه (سطر على الأقل).';
-    if(!shot)return $('lMsg').textContent='لازم ترفع سكرين شوت من المحادثة.';
+    const opened=pend.some(x=>x.p===c.id)||paceP===c.id;
+    if(!shot&&!(st==='noanswer'&&opened))return $('lMsg').textContent=st==='noanswer'?'افتح الواتساب للعميل من التطبيق الأول (أو ارفع سكرين شوت).':'لازم ترفع سكرين شوت من المحادثة.';
     const val=0,tplName=(tpls[+$('lTpl').value]||{}).n||'';
     if(st==='sold'&&!/^\d{6,12}$/.test(ord))return $('lMsg').textContent='اكتب رقم الطلب من سلة صح (أرقام بس، زي 302799589).';
     const whenD=new Date($('lWhen').value||Date.now());if(isNaN(whenD)||whenD>new Date(Date.now()+6e4))return $('lMsg').textContent='وقت التواصل مش مظبوط.';
@@ -596,8 +600,8 @@ function logDialog(c,cart,opts){
       const b=writeBatch(db);
       const cref=doc(collection(db,'contacts'));
       const lref=doc(db,'leads',leadId(c.id,em));let ld=null;if(!cart){try{const x=await getDoc(lref);if(x.exists())ld=x.data()}catch(e){}}
-      b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),when,day:ymd(),st,order:ord,verified:false,next:next||'',note,interest,objection,value:st==='sold'?val:0,tpl:tplName,hasProof:true,...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
-      b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
+      b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),when,day:ymd(),st,order:ord,verified:false,next:next||'',note,interest,objection,value:st==='sold'?val:0,tpl:tplName,hasProof:!!shot,...(shot?{}:{proofBy:"wa-open"}),...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
+      if(shot)b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       if(cart)b.update(doc(db,'carts',cart.id),{st,next:next||'',lc:ymd(),ln:note.slice(0,120),...(cart.firstContact?{}:{firstContact:new Date().toISOString()}),...(st==='sold'?{repOrder:ord}:{})});
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
       if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,via:cart?'cart':'cust',soldBy:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
@@ -815,7 +819,7 @@ async function custHistory(p,name){
 const CART_TPL=[{"n": "تذكير بالسلة", "t": "هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد. لاحظنا إن سلتك فيها {المنتجات} وما كمّلت الطلب. تحتاج مساعدة في الدفع أو الشحن؟ أنا بخدمتك."}, {"n": "مساعدة في الطلب", "t": "هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. طلبك ({المنتجات}) لسه محفوظ في السلة بقيمة {المبلغ} ر.س. إذا عندك أي استفسار عن المنتجات أو طريقة الدفع (تمارا، تابي، مدى) بلغني وأكمّل معك."}, {"n": "سؤال خفيف", "t": "مساء الخير {الاسم} 🌸\nأنا {الموظف} من أرض الأجداد. شفت إنك اخترت {المنتجات}، اختيار موفق! وقفك شي قبل ما تكمّل؟"}, {"n": "التقسيط", "t": "هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. حبيت أذكرك إن طلبك {المبلغ} ر.س تقدر تقسّطه على تمارا أو تابي بدون فوائد. أرسل لك رابط السلة تكمّل منه؟"}, {"n": "الشحن", "t": "أهلين {الاسم} 🌿\n{الموظف} من أرض الأجداد معك. لو سؤالك عن الشحن: نوصّل لكل مدن المملكة، وأقدر أقولك المدة المتوقعة لمدينتك. تبي أكمّل معك الطلب؟"}, {"n": "سؤال عن المنتج", "t": "هلا والله {الاسم}\nمعك {الموظف}. لو عندك سؤال عن ريحة أو ثبات {المنتجات} أو تبي تقارن بين منتجين، أنا هنا أساعدك تختار براحتك."}, {"n": "آخر تذكير", "t": "هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. سلتك ({المنتجات}) لسه محجوزة لك، بس بعض المنتجات كميتها محدودة. تحب أثبت لك الطلب؟"}];
 const CST={open:'مفتوحة',won:'اشترى ✓',lost:'ما اشترى'};
 let carts=[],cartFilter='open';
-function cartWa(k,i){const t=CART_TPL[i==null?seedIdx(k.p,CART_TPL.length):i];const pr=(k.items||[]).slice(0,3).map(x=>x.n).join('، ');return `https://wa.me/${k.p}?text=${encodeURIComponent(sig(vary(t.t.replaceAll('{الاسم}',(k.n||'').split(' ')[0]).replaceAll('{المنتجات}',pr||'منتجاتنا').replaceAll('{المبلغ}',fmt(k.total)).replaceAll('{الموظف}',myName()),k.p)))}`}
+function cartWa(k,i){if(isRemind(k)&&i==null)return `https://wa.me/${k.p}?text=${encodeURIComponent(remindMsg(k,k.p,(k.items||[]).slice(0,2).map(x=>x.n).join('، ')))}`;const t=CART_TPL[i==null?seedIdx(k.p,CART_TPL.length):i];const pr=(k.items||[]).slice(0,3).map(x=>x.n).join('، ');return `https://wa.me/${k.p}?text=${encodeURIComponent(sig(vary(t.t.replaceAll('{الاسم}',(k.n||'').split(' ')[0]).replaceAll('{المنتجات}',pr||'منتجاتنا').replaceAll('{المبلغ}',fmt(k.total)).replaceAll('{الموظف}',myName()),k.p)))}`}
 function cpnLine(k){const c=k.coupon;if(!c||!c.code)return '';const exp=c.exp?Date.parse(c.exp.replace(' ','T')+'+03:00'):0;if(exp&&exp<Date.now())return '';const w=[c.pct?`خصم ${c.pct}%`:'',c.ship?'شحن مجاني':''].filter(Boolean).join(' و')||'خصم';return `\n\n🎁 ولك كود ${w} خاص فيك: ${c.code}${exp?' — صالح لين '+new Date(exp).toLocaleString('ar-SA-u-nu-latn',{weekday:'long',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'}):''}`}
 function cartAge(iso){const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/6e4));return m<60?`من ${m} دقيقة`:m<1440?`من ${Math.round(m/60)} ساعة`:`من ${Math.round(m/1440)} يوم`}
 async function viewCarts(){
@@ -825,6 +829,9 @@ async function viewCarts(){
     const s=await getDocs(q);carts=s.docs.map(d=>({id:d.id,...d.data()})).filter(k=>k.created>=since).sort((a,b)=>b.created.localeCompare(a.created));drawCarts()}
   catch(e){$('app').innerHTML=`<div class="card">ما قدرنا نجيب السلات (${esc(e.code||e.message)}).</div>`}
 }
+/* cart priority: the bigger and fresher the cart, the likelier the sale */
+function cartScore(k){const age=(Date.now()-Date.parse(k.created||0))/36e5;return (+k.total||0)*(age<24?1.6:age<48?1.15:age<72?0.8:0.5)}
+const byPriority=a=>a.slice().sort((x,y)=>cartScore(y)-cartScore(x));
 function drawCarts(){
   const all=carts,carts_=repOf(carts);{const carts=carts_;return drawCarts_(carts,all)}}
 function drawCarts_(carts,all){
@@ -835,7 +842,7 @@ function drawCarts_(carts,all){
   const byRep=role!=='rep'&&!viewAs&&!repSel&&reps.length?`<table style="margin-top:10px"><tr><th>الموظف</th><th>سلات</th><th>اتواصل</th><th>متأخرة</th><th>اشترى</th><th>قيمة المسترجع</th></tr>${reps.map(([e,n])=>{const m=carts.filter(k=>k.rep===e),w=m.filter(k=>k.outcome==='won');return `<tr><td>${esc(n)}</td><td>${m.length}</td><td>${m.filter(k=>k.st&&k.st!=='new').length}</td><td style="color:var(--red);font-weight:600">${m.filter(k=>k.outcome==='open'&&(!k.st||k.st==='new')&&cartDeadline(k)<Date.now()).length}</td><td>${w.length}</td><td>${fmt(sum(w))} ر.س</td></tr>`}).join('')}</table>`:'';
   const list=carts.filter(k=>cartFilter==='all'||k.outcome===cartFilter||(cartFilter==='todo'&&k.outcome==='open'&&(!k.st||k.st==='new'||(k.next&&k.next<=ymd()))));
   const cdl=k=>(!k.st||k.st==='new')?cartDeadline(k):Date.parse((k.next||'2999-01-01')+'T'+(team.shiftEnd||'17:00'));
-  if(cartFilter==='todo')list.sort((a,b)=>cdl(a)-cdl(b));
+  if(cartFilter==='todo')list.sort((a,b)=>cartScore(b)-cartScore(a));
   const lateCarts=open.filter(k=>((!k.st||k.st==='new')&&cartDeadline(k)<Date.now())||(k.st&&k.st!=='new'&&k.next&&k.next<ymd())).length;
   $('app').innerHTML=(viewAs?pvBar('carts'):repChips(all,'carts'))+`<div class="card"><div class="row"><div><div class="sub">السلات المتروكة · آخر 14 يوم${role==='rep'?' — سلاتك':viewAs||repSel?' — '+esc(repName(viewAs||repSel)):''}</div><div class="big">${fmt(sum(open))} ر.س</div><div class="sub">قيمة السلات المفتوحة دلوقتي (${open.length} سلة)</div></div><div class="sp" style="text-align:end"><div class="tag ok">اشترى ${won.length} · ${fmt(sum(won))} ر.س</div><div class="sub" style="margin-top:4px">النهارده: ${td.length} سلة جديدة</div></div></div>
    <div class="prog"><i style="width:${carts.length?Math.round(100*won.length/carts.length):0}%"></i></div><div class="sub">نسبة الاسترجاع ${carts.length?Math.round(100*won.length/carts.length):0}%</div>${lateCarts?`<div class="dl bad">${lateCarts} سلة متأخرة (عدّى عليها ${slaH()} ساعة من غير تواصل، أو معاد متابعتها فات)</div>`:''}${byRep}</div>
@@ -890,6 +897,17 @@ async function isNoWa(p){try{return !(await getDocs(query(collection(db,'contact
 /* satisfaction of a no-WhatsApp number is created for the admin's call list (status 'call'), not for the team */
 async function callOnlySat(p,o,b){if(!(await isNoWa(p)))return false;const fref=doc(db,'followups','o'+o.ref);try{if((await getDoc(fref)).exists())return true}catch(e){}
   b.set(fref,{p,n:o.n||'',c:o.c||'',rep:'',order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:satDue(o),type:'sat',status:'call',tries:0,src:'order'});return true}
+/* weekly summary for the owner (admin only, read-only) */
+window.__weekReport=async(days=7)=>{if(role!=='admin'&&role!=='viewer')throw new Error('admin only');
+  const from=addDays(-(days-1)),to=ymd(),reps=Object.entries(team.reps||{});const g=async q=>{try{return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return []}};
+  const [C,K,Ld,Fu]=await Promise.all([g(query(collection(db,'contacts'),where('day','>=',from))),g(query(collection(db,'carts'),where('outcome','==','won'))),g(query(collection(db,'leads'),where('status','==','won'))),g(query(collection(db,'followups'),where('status','==','done')))]);
+  const inR=d=>(d||'').slice(0,10)>=from&&(d||'').slice(0,10)<=to;const kw=K.filter(k=>inR(k.wonAt));
+  const out=reps.map(([e,n])=>{const c=C.filter(x=>x.rep===e),sold=c.filter(x=>x.st==='sold'),cw=kw.filter(k=>k.wonCheck==='rep'&&k.wonBy===e),lw=Ld.filter(l=>l.rep===e&&inR(l.wonAt||l.verifiedAt||l.lastAt)),sat=Fu.filter(f=>f.rep===e&&inR(f.doneAt)&&f.rating);
+    const val=sold.filter(x=>x.verified).reduce((a,x)=>a+(+x.value||0),0)+cw.reduce((a,k)=>a+(+k.wonValue||0),0)+lw.filter(l=>!sold.some(x=>x.order&&x.order===l.order)).reduce((a,l)=>a+(+l.value||0),0);
+    return {name:n,activeDays:new Set(c.map(x=>x.day)).size,contacts:c.length,cust:c.filter(x=>!x.cart&&!x.followup&&!x.lead).length,carts:c.filter(x=>x.cart).length,sat:c.filter(x=>x.followup).length,follow:c.filter(x=>x.lead).length,noWhatsapp:c.filter(x=>x.st==='nowa').length,
+      soldTyped:sold.length,soldVerified:sold.filter(x=>x.verified).length,cartsWonAfterContact:cw.length,leadsWon:lw.length,salesValue:Math.round(val),satRated:sat.length,satAvg:sat.length?+(sat.reduce((a,f)=>a+f.rating,0)/sat.length).toFixed(1):0,complaints:sat.filter(f=>f.complaint).length}});
+  const sum=a=>Math.round(a.reduce((x,k)=>x+(+k.wonValue||0),0));const byR=kw.filter(k=>k.wonCheck==='rep'),alone=kw.filter(k=>k.wonCheck==='self');
+  return {from,to,reps:out,cartsWon:kw.length,cartsWonByReps:byR.length,cartsWonByRepsValue:sum(byR),cartsWonAlone:alone.length,cartsWonAloneValue:sum(alone)}};
 window.__syncCarts=async(data)=>{
   if(role!=='admin')throw new Error('admin only');
   const reps=Object.keys(team.reps||{});if(!reps.length)throw new Error('no reps');
