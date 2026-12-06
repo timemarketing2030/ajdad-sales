@@ -125,7 +125,7 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 const ymd=(d=new Date())=>{const z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
 const addDays=(n,d=new Date())=>{const x=new Date(d);x.setDate(x.getDate()+n);return ymd(x)};
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)};
-const ST={talked:'تواصلت معاه',interested:'مهتم',noanswer:'ما رد',later:'يتواصل لاحقاً',sold:'اشترى ✓',notint:'غير مهتم',wrong:'رقم غلط',dnc:'لا تتواصل معه'};
+const ST={talked:'تواصلت معاه',interested:'مهتم',noanswer:'ما رد',later:'يتواصل لاحقاً',sold:'اشترى ✓',notint:'غير مهتم',wrong:'رقم غلط',nowa:'مفيهوش واتساب',dnc:'لا تتواصل معه'};
 const OBJ=['','السعر غالي','تكلفة/مدة الشحن','مش محتاج دلوقتي','جرّب قبل كده ومعجبوش','بيقارن بمكان تاني','مشكلة في الدفع','تاني'];
 const FOLLOW={talked:7,interested:2,noanswer:2,later:3};
 const DEF_TPL=[{"n": "رجعة عميل", "t": "هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد. اشتقنا لك! وصلتنا تشكيلة جديدة، وإذا حاب نعيد لك طلب {المنتج} أو نقترح لك شي يناسب ذوقك بلغني."}, {"n": "متابعة بعد الطلب", "t": "هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. وش رأيك في {المنتج}؟ يهمنا رأيك، وإذا تبي تطلب مرة ثانية أنا بخدمتك."}, {"n": "عرض خاص", "t": "هلا {الاسم}\nعندنا عرض خاص لعملائنا المميزين على العطور والبخور. تبي أرسل لك التفاصيل؟"}, {"n": "سؤال لطيف", "t": "مساء الخير {الاسم} 🌸\nمعك {الموظف} من أرض الأجداد. عساك بخير؟ {المنتج} اللي أخذته من عندنا خلص ولا باقي؟ لو تبيه مرة ثانية أجهزه لك اليوم."}, {"n": "جديدنا", "t": "هلا والله {الاسم}\nأنا {الموظف} من أرض الأجداد 🌿 نزل عندنا جديد في العود والبخور والمسك، ودي أرسل لك صور وأسعار تختار منها براحتك. أرسلها؟"}, {"n": "حسب ذوقك", "t": "أهلين {الاسم}\nمعك {الموظف} من أرض الأجداد. دام ذوقك {المنتج}، عندي لك اقتراحات قريبة منه بنفس الطابع. تحب أرسلها لك؟"}, {"n": "هدية", "t": "هلا {الاسم} 🎁\nمعك {الموظف} من أرض الأجداد. لو عندك مناسبة أو تبي هدية تفرّح أحد، عندنا بكجات عطور وبخور مغلّفة وجاهزة. أساعدك تختار؟"}, {"n": "سؤال مباشر", "t": "هلا {الاسم}\n{الموظف} من أرض الأجداد معك. نجهز لك طلب {المنتج} مثل المرة اللي فاتت؟ رد بـ\"إيه\" وأرتب لك كل شي."}];
@@ -188,11 +188,11 @@ const FST=[['talked','اتكلمنا — لسه بيفكر'],['interested','مه
 function leadCard(l,watch,who){const d=daysLeft(l);const tag=d<=0?'<span class="tag" style="background:var(--red);color:#fff">آخر يوم النهارده</span>':d===1?'<span class="tag">فاضل بكرة</span>':`<span class="tag">فاضل ${d} أيام</span>`;
   const done=(l.lastAt||'').slice(0,10)===ymd();
   return `<article class="cc${done?' done':''}"><div class="row"><a href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener" data-free="1" class="chatlink" style="flex:1;min-width:0"><div class="nm">${esc(l.n||l.p)} <span class="sub">↗</span></div><div class="sub">${esc(l.c||'')} · ${esc(ST[l.lastSt]||'تواصلت معاه')} · ${l.touches||1} مرة${who?who(l):''}</div></a>${done?'<span class="tag ok">اتابع النهارده ✓</span>':tag}</div>${l.lastNote?`<div class="sub" style="margin-top:6px">📝 ${esc(l.lastNote)}</div>`:''}
-  <div class="row" style="margin-top:8px"><a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG} المحادثة</a><button class="btn g" type="button" data-lf="${esc(l.id)}"${watch?' disabled':''}>اكتب المتابعة</button><button class="btn p" type="button" data-lw="${esc(l.id)}"${watch?' disabled':''}>💰 اشترى؟ حط رقم الطلب</button></div>${watch?'<div class="sub" style="margin-top:4px">الأزرار دي بيدوسها الموظف من عنده</div>':''}</article>`}
+  <div class="row" style="margin-top:8px"><a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG} المحادثة</a><button class="btn g" type="button" data-lf="${esc(l.id)}"${watch?' disabled':''}>اكتب المتابعة</button><button class="btn p" type="button" data-lw="${esc(l.id)}"${watch?' disabled':''}>💰 اشترى؟ حط رقم الطلب</button>${watch?'':(role==='rep'&&!viewAs?`<button class="btn" type="button" data-nowa="lead" data-ref="${esc(l.id)}" data-p="${esc(l.p)}" data-n="${esc(l.n||'')}" style="grid-column:1/-1;font-size:13px;color:var(--muted)">📵 الرقم مفيهوش واتساب</button>`:'')}</div>${watch?'<div class="sub" style="margin-top:4px">الأزرار دي بيدوسها الموظف من عنده</div>':''}</article>`}
 function needRow(l,watch,who){return `<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><a href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener" data-free="1" class="chatlink" style="flex:1;min-width:0"><b>${esc(l.n||l.p)}</b><div class="sub">${esc(l.c||'')} · ${esc(l.from)}${who?who(l):''} · افتح المحادثة ↗</div></a><a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener">${WA_SVG}</a><button class="btn g" type="button" data-lp="${esc(l.id)}"${watch?' disabled':''}>حط الإثبات / رقم الطلب</button><button class="btn" type="button" data-lv="${esc(l.id)}"${watch?' disabled':''}>ماكلمتوش</button></div>`}
 async function leadCust(l){if(cache[l.p])return cache[l.p];try{const x=await getDoc(doc(db,'customers',l.p));if(x.exists()){const c={id:x.id,...x.data()};cache[c.id]=c;return c}}catch(e){}return {id:l.p,n:l.n,c:l.c}}
 function bindLeads(root,L,after){const get=id=>L.find(l=>l.id===id);
-  root.querySelectorAll('[data-lf]').forEach(b=>b.onclick=()=>followDialog(get(b.dataset.lf),null,after));
+  root.querySelectorAll('[data-lf]').forEach(b=>b.onclick=()=>{const l=get(b.dataset.lf);if(l&&l.p&&role==='rep'&&!viewAs)window.open('https://wa.me/'+l.p,'_blank','noopener');followDialog(l,null,after)});
   root.querySelectorAll('[data-lw]').forEach(b=>b.onclick=()=>followDialog(get(b.dataset.lw),'sold',after));
   root.querySelectorAll('[data-lp]').forEach(b=>b.onclick=async()=>{const l=get(b.dataset.lp);logDialog(await leadCust(l),null,{when:l.from+'T12:00:00'})});
   root.querySelectorAll('[data-lv]').forEach(b=>b.onclick=async()=>{const l=get(b.dataset.lv);try{await updateDoc(doc(db,'leads',l.id),{status:'void',closedAt:new Date().toISOString()});l.status='void';after&&after()}catch(e){toast('ما اتحفظش')}})}
@@ -388,7 +388,7 @@ async function loadPlan(){
   if(!q.empty&&q.docs[0].data().byRep){plan={id:q.docs[0].id,...q.docs[0].data()};return}
   const quota=+team.quota||30;
   const due=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('next','<=',today),orderBy('next'),limit(quota*2)));
-  const dueIds=due.docs.filter(d=>d.data().next&&!['sold','notint','wrong','dnc'].includes(d.data().st)).map(d=>d.id);
+  const dueIds=due.docs.filter(d=>d.data().next&&!['sold','notint','wrong','dnc','nowa'].includes(d.data().st)).map(d=>d.id);
   let busy=0;try{const [cs,fs]=await Promise.all([getDocs(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open'))),getDocs(query(collection(db,'followups'),where('rep','==',em)))]);
     busy=cs.docs.filter(d=>{const k=d.data();return !k.st||k.st==='new'||(k.next&&k.next<=today)}).length+Math.min(satCap(),fs.docs.filter(d=>{const f=d.data();return f.status==='open'&&f.due<=today}).length)}catch(e){}
   /* carts and satisfaction calls come first: they take seats from today's new customers */
@@ -538,7 +538,7 @@ function custCard(c,isDone,isDue,lateFrom){
   ${c.seg?`<div class="cc-seg">${esc(c.seg)}</div>`:''}
   ${prods.length?`<div class="cc-prods">${prods.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`:''}
   ${c.st&&c.st!=='new'?`<div class="cc-last">آخر حالة: <b>${esc(ST[c.st]||c.st)}</b>${c.ln?' — '+esc(c.ln):''}</div>`:''}
-  <div class="cc-act noprint"><a class="btn wa" data-act="wa" data-k="cust" data-n="${esc(c.n||'')}" href="${waUrl(c)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}${c.st&&c.st!=='new'?`<button class="btn" type="button" data-hist="${esc(c.id)}" data-nm="${esc(c.n)}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div>
+  <div class="cc-act noprint"><a class="btn wa" data-act="wa" data-k="cust" data-n="${esc(c.n||'')}" href="${waUrl(c)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>${viewAs?'':'<button class="btn g" type="button" data-act="log">سجّل التواصل</button>'}${role==='rep'&&!viewAs?`<button class="btn" type="button" data-nowa="cust" data-ref="${esc(c.id)}" data-p="${esc(c.id)}" data-n="${esc(c.n||'')}" style="grid-column:1/-1;font-size:13px;color:var(--muted)">📵 الرقم مفيهوش واتساب</button>`:''}${c.st&&c.st!=='new'?`<button class="btn" type="button" data-hist="${esc(c.id)}" data-nm="${esc(c.n)}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div>
   </article>`;
 }
 function bindCards(){$('app').querySelectorAll('[data-act=log]').forEach(b=>b.onclick=()=>logDialog(cache[b.closest('[data-id]').dataset.id]));$('app').querySelectorAll('.cc [data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm))}
@@ -690,9 +690,18 @@ function drawReport(rows,admin){
 }
 
 /* ---------- admin ---------- */
+async function drawCallOnly(){const el=$('aCall');if(!el)return;let L=[];
+  try{L=(await getDocs(query(collection(db,'callonly'),where('status','==','open')))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return}
+  if(!L.length){el.innerHTML='';return}
+  L.sort((a,b)=>String(b.reopenAt||b.at).localeCompare(String(a.reopenAt||a.at)));
+  const why=x=>[x.cart?`🛒 سلة ${fmt(x.cart.total||0)} ر.س${x.cart.items?' — '+esc(x.cart.items):''}`:'',x.sat?`⭐ رضا — طلب ${esc(x.sat.order)}${x.sat.items?' ('+esc(x.sat.items)+')':''}`:'',!x.cart&&!x.sat?({cust:'👥 عميل قديم',lead:'🔁 متابعة',sat:'⭐ رضا'}[x.kind]||''):''].filter(Boolean).join('<br>');
+  el.innerHTML=`<div class="card" style="border-color:var(--gold)"><div class="nm">📞 اتصال فقط — ${L.length}</div><div class="sub">أرقام مفيهاش واتساب. مابتنزلش للفريق، وسلاتها ورضاها الجديد بييجي هنا.</div>${L.map(x=>`<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="flex:1">${esc(x.n||'—')}</b><a class="btn p" data-free="1" href="tel:+${esc(x.p)}" dir="ltr">📞 +${esc(x.p)}</a></div><div class="sub" style="margin-top:4px">${why(x)}</div><div class="sub">علّمه ${esc(x.byName||'')}${x.at?' — '+esc(x.at.slice(0,10)):''}</div><div class="row" style="margin-top:6px"><input data-cn="${esc(x.id)}" placeholder="حصل إيه في المكالمة؟ (اختياري)" style="flex:1;min-width:0;padding:8px;border:1px solid var(--line);border-radius:10px;font:inherit"><button class="btn g" type="button" data-cdone="${esc(x.id)}">✓ اتصلت</button></div></div>`).join('')}</div>`;
+  el.querySelectorAll('[data-cdone]').forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.cdone,inp=el.querySelector(`[data-cn="${id}"]`),note=inp?inp.value:'';btn.disabled=true;
+    try{await updateDoc(doc(db,'callonly',id),{status:'done',doneAt:new Date().toISOString(),doneNote:note.slice(0,300),cart:null,sat:null});toast('اتسجل ✓');drawCallOnly()}catch(e){btn.disabled=false;toast('ما اتحفظش')}})}
 async function viewAdmin(){
   const reps=Object.entries(team.reps||{}),today=ymd();
   $('app').innerHTML=`<div class="card"><div class="nm">النهارده ${today}</div><div id="aToday" class="sub">جاري التحميل…</div></div>${Object.keys(team.viewers||{}).length?`<div class="card"><div class="nm">لوحة المتابعة</div><div class="sub">شوف اللي بيشوفه بالظبط — قراية بس من غير أي تعديل.</div>${Object.entries(team.viewers||{}).map(([e,n])=>`<div class="row" style="margin-top:8px"><b style="flex:1">${esc(n)}</b><button class="btn p" type="button" data-asv="${esc(e)}">افتح لوحته</button></div>`).join('')}</div>`:''}
+  <div id="aCall"></div>
   <div class="card"><div class="row"><button class="btn p" id="aRep" type="button">تقرير الفريق</button></div></div>
   <details class="card"><summary class="nm">الفريق والإعدادات</summary>
     <label class="f">إيميلات الإدارة (واحد في كل سطر)<textarea id="aAdm" rows="2" dir="ltr">${esc((team.admins||[]).join('\n'))}</textarea></label>
@@ -707,7 +716,7 @@ async function viewAdmin(){
   <details class="card"><summary class="nm">استيراد العملاء وتوزيعهم</summary>
     <p class="sub">ارفع ملف customers.json اللي جاي من داشبورد العملاء. العملاء الموجودين قبل كده مش هيتغير توزيعهم ولا حالتهم — بيتحدّث بياناتهم بس، والجداد بيتوزعوا بالتساوي على الفريق بالأهمية.</p>
     <input id="aFile" type="file" accept=".json,application/json"><button class="btn g" id="aImp" type="button" style="margin-top:8px">استيراد وتوزيع</button><p class="sub" id="aMsg"></p></details>`;
-  $('aRep').onclick=()=>{tab='admin-report';viewReport(true)};
+  drawCallOnly();$('aRep').onclick=()=>{tab='admin-report';viewReport(true)};
   $('aSave').onclick=async()=>{
     const admins=$('aAdm').value.split('\n').map(s=>s.trim().toLowerCase()).filter(s=>s.includes('@'));
     const rp={};$('aReps').value.split('\n').forEach(l=>{const [e,...n]=l.split(',');if(e&&e.includes('@'))rp[e.trim().toLowerCase()]=n.join(',').trim()||e.trim()});
@@ -823,6 +832,25 @@ function drawCarts_(carts,all){
   $('app').querySelectorAll('[data-clog]').forEach(b=>b.onclick=()=>{const k=carts.find(x=>x.id===b.dataset.clog);logDialog({id:k.p,n:k.n,c:k.c},k,b.dataset.sold?{st:'sold'}:undefined)});
   $('app').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.dataset.nm));
 }
+/* number with no WhatsApp: one tap closes it everywhere for this rep, counts as handled, never planned again */
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-nowa]');if(!b||role!=='rep'||viewAs)return;e.preventDefault();e.stopPropagation();
+  const {nowa:kind,ref,p,n}=b.dataset;
+  $('dlgBody').innerHTML=`<div class="nm">📵 الرقم مفيهوش واتساب؟</div><p class="sub" style="line-height:1.8">${esc(n||'')} — <span dir="ltr">+${esc(p)}</span><br>العميل هيتشال من مهامك ومش هيترجعلك تاني، ومش هيتحسب عليك متأخر. اتأكد إن واتساب قالك «الرقم غير مسجل على واتساب».</p><button class="btn p" type="button" id="nwOk" style="width:100%">أيوه، مفيهوش واتساب</button><button class="btn" value="x" type="submit" style="width:100%;margin-top:8px">رجوع</button><p class="sub" id="nwMsg"></p>`;
+  $('nwOk').onclick=async()=>{$('nwOk').disabled=true;const em=me.email.toLowerCase(),today=ymd();
+    try{const b2=writeBatch(db);const cref=doc(collection(db,'contacts'));
+      b2.set(cref,{p,n:n||'',c:'',rep:em,repName:myName(),at:serverTimestamp(),when:new Date().toISOString(),day:today,st:'nowa',order:'',verified:false,next:'',note:'الرقم مفيهوش واتساب',hasProof:false,...(kind==='cart'?{cart:ref}:kind==='sat'?{followup:ref}:kind==='lead'?{lead:ref}:{})});
+      await b2.commit();
+      const tries=[];
+      if(kind==='cart')tries.push(updateDoc(doc(db,'carts',ref),{st:'nowa',next:'',lc:today,ln:'الرقم مفيهوش واتساب'}));
+      if(kind==='sat')tries.push(updateDoc(doc(db,'followups',ref),{status:'nowa',doneAt:new Date().toISOString()}));
+      if(kind==='lead')tries.push(updateDoc(doc(db,'leads',ref),{status:'closed',lastNote:'الرقم مفيهوش واتساب',lastAt:new Date().toISOString()}));
+      tries.push(updateDoc(doc(db,'customers',p),{st:'nowa',next:'',lc:today,ln:'الرقم مفيهوش واتساب'}));
+      tries.push(setDoc(doc(db,'callonly',p),{p,n:n||'',status:'open',by:em,byName:myName(),at:new Date().toISOString(),kind,ref:ref||'',...(kind==='cart'?{cart:{id:ref,total:+b.dataset.total||0,items:b.dataset.items||''}}:{})},{merge:true}));
+      await Promise.allSettled(tries);markLogged(p);bumpStats(kind==='cart'?'carts':kind==='sat'?'sat':kind==='lead'?'follow':'cust',false);
+      $('dlg').close();toast('اتشال ✓ — الرقم مفيهوش واتساب');
+      if(tab==='today')refreshHub();else if(tab==='leads')viewLeads();else if(typeof drawCarts==='function'&&tab==='carts')drawCarts();else if(tab==='sat')drawSat();else go(tab)}
+    catch(err){$('nwOk').disabled=false;$('nwMsg').textContent='ما اتحفظش: '+(err.code||err.message)}};
+  $('dlg').showModal()},true);
 /* discount code Salla's automatic reminder sent the customer (random, time-limited) */
 function couponBox(k){const c=k.coupon;if(!c||!c.code||k.outcome!=='open')return '';const exp=c.exp?Date.parse(c.exp.replace(' ','T')+'+03:00'):0,left=exp?exp-Date.now():1;
   const what=[c.pct?`خصم ${c.pct}%`:'',c.ship?'شحن مجاني':''].filter(Boolean).join(' + ')||'كود خصم';
@@ -840,10 +868,12 @@ function cartCard(k){
   ${k.outcome==='open'&&(!k.st||k.st==='new')?(()=>{const r=cartDeadline(k)-Date.now();return `<div class="dl ${r<0?'bad':r<36e5?'warn':''}">${r<0?`⏰ متأخر ${fmtDur(r)} — كان لازم يتكلم خلال ${slaH()} ساعة من ترك السلة`:`⏰ لازم يتكلم خلال ${fmtDur(r)} (قبل ${new Date(cartDeadline(k)).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})})`}</div>`})():k.firstContact?`<div class="sub" style="margin-top:8px">اتكلم بعد ${fmtDur(Date.parse(k.firstContact)-Date.parse(k.created))} من ترك السلة${Date.parse(k.firstContact)>cartDeadline(k)?' — <b style="color:var(--red)">متأخر</b>':' — في المعاد ✓'}</div>`:''}
   ${couponBox(k)}
   ${k.ln?`<div class="cc-last">${esc(k.ln)}</div>`:''}
-  <div class="cc-act noprint">${k.p?`<a class="btn wa" data-k="cart" data-ref="${esc(k.id)}" data-n="${esc(k.n||'')}" href="${cartWa(k)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>`:''}${(role==='rep'||viewAs)&&k.outcome==='open'&&k.p?(()=>{const dis=role!=='rep'?' disabled title="بيدوسها الموظف من عنده"':'';return `<button class="btn g" type="button" data-clog="${esc(k.id)}"${dis}>سجّل التواصل</button>${k.st&&k.st!=='new'?`<button class="btn p" type="button" data-clog="${esc(k.id)}" data-sold="1"${dis} style="grid-column:1/-1">💰 اشترى؟ حط رقم الطلب</button>`:''}`})():''}${k.n?`<a class="btn" data-free="1" href="https://s.salla.sa/marketing/carts?keyword=${encodeURIComponent((k.n||'').trim())}" target="_blank" rel="noopener" style="grid-column:1/-1">🛒 افتح السلة في سلة</a>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
+  <div class="cc-act noprint">${k.p?`<a class="btn wa" data-k="cart" data-ref="${esc(k.id)}" data-n="${esc(k.n||'')}" href="${cartWa(k)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>`:''}${(role==='rep'||viewAs)&&k.outcome==='open'&&k.p?(()=>{const dis=role!=='rep'?' disabled title="بيدوسها الموظف من عنده"':'';return `<button class="btn g" type="button" data-clog="${esc(k.id)}"${dis}>سجّل التواصل</button>${k.st&&k.st!=='new'?`<button class="btn p" type="button" data-clog="${esc(k.id)}" data-sold="1"${dis} style="grid-column:1/-1">💰 اشترى؟ حط رقم الطلب</button>`:''}`})():''}${k.outcome==='open'&&k.p?`${role==='rep'&&!viewAs?`<button class="btn" type="button" data-nowa="cart" data-total="${esc(k.total||0)}" data-items="${esc((k.items||[]).map(x=>x.n).slice(0,3).join('، '))}" data-ref="${esc(k.id)}" data-p="${esc(k.p)}" data-n="${esc(k.n||'')}" style="grid-column:1/-1;font-size:13px;color:var(--muted)">📵 الرقم مفيهوش واتساب</button>`:''}`:''}${k.n?`<a class="btn" data-free="1" href="https://s.salla.sa/marketing/carts?keyword=${encodeURIComponent((k.n||'').trim())}" target="_blank" rel="noopener" style="grid-column:1/-1">🛒 افتح السلة في سلة</a>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
 }
 /* sync hooks used by the scheduled task (admin session only) */
 window.__openCarts=async()=>{if(role!=='admin')throw new Error('admin only');const s=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));return s.docs.map(d=>({id:d.id,cid:d.data().cid,created:d.data().created}))};
+async function callOnlySat(p,o,b){try{const x=await getDoc(doc(db,'callonly',p));if(!x.exists())return false;const d=x.data();
+  if(!d.sat||d.sat.order!==String(o.ref))b.set(x.ref,{status:'open',sat:{order:String(o.ref),due:satDue(o),total:+o.total||0,items:(o.items||[]).slice(0,3).join('، ')},reopenAt:new Date().toISOString()},{merge:true});return true}catch(e){return false}}
 window.__syncCarts=async(data)=>{
   if(role!=='admin')throw new Error('admin only');
   const reps=Object.keys(team.reps||{});if(!reps.length)throw new Error('no reps');
@@ -856,7 +886,9 @@ window.__syncCarts=async(data)=>{
     else{let rep=null,recent=null;if(k.p){try{const cs=await getDoc(doc(db,'customers',k.p));if(cs.exists()){const cd=cs.data();if(reps.includes(cd.rep))rep=cd.rep;if(cd.lc&&cd.lc>=addDays(-7))recent={lc:cd.lc,st:cd.st||'',ln:cd.ln||''};b.set(cs.ref,{cartAt:ymd()},{merge:true});n++}}catch(e){}}
       if(!rep)rep=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rep]++;
       if(k.p){b.set(doc(db,'owners',k.p),{rep,src:'cart',n:k.n||'',at:new Date().toISOString()},{merge:true});n++}
-      b.set(ref,{...base,rep,st:'new',outcome:'open',lc:'',ln:'',...(recent?{recent}:{})});added++}
+      let co=null;if(k.p){try{const x=await getDoc(doc(db,'callonly',k.p));if(x.exists())co=x}catch(e){}}
+      if(co){b.set(co.ref,{status:'open',cart:{id:String(k.id),total:+k.total||0,items:(k.items||[]).map(x=>x.n).slice(0,3).join('، '),created:k.created},reopenAt:new Date().toISOString()},{merge:true});n++}
+      b.set(ref,{...base,rep,st:co?'nowa':'new',outcome:'open',lc:'',ln:co?'رقم اتصال فقط — عند الإدارة':'',...(recent?{recent}:{})});added++}
     if(++n>=400)await flush()}
   for(const [id,ord] of Object.entries(data.won||{})){b.set(doc(db,'carts',id),{outcome:'won',wonOrder:String(ord),wonAt:new Date().toISOString()},{merge:true});won++;if(++n>=400)await flush()}
   const cut7=new Date(Date.now()-7*864e5).toISOString(),cut3=new Date(Date.now()-(+(team.cartUntouchedDays||3))*864e5).toISOString();
@@ -904,7 +936,7 @@ function satCard(f){
   ${f.status==='open'?`<div class="dl ${late?'bad':f.due===ymd()?'warn':''}">⏰ ${late?`كان المفروض يتسأل يوم ${esc(f.due)}`:f.due===ymd()?`النهارده قبل الساعة ${esc(deadlineInfo().end)}`:`معادها ${esc(f.due)}`}${f.tries?` · محاولة ${f.tries+1}`:''}</div>`:''}
   ${f.status==='done'?`<div class="cc-last">${f.onTime===false?'⚠️ التوصيل اتأخر · ':''}${f.asExpected===false?'⚠️ المنتج مش زي المتوقع · ':''}${esc(f.comment||'')}</div>`:''}
   ${f.complaint?`<div class="dl ${f.complaintStatus==='closed'?'':'bad'}">${f.complaintStatus==='closed'?'✓ الشكوى اتقفلت: '+esc(f.resolution||''):'⚠️ شكوى مفتوحة — محتاجة حل'}</div>`:''}
-  <div class="cc-act noprint">${f.status==='open'?`<a class="btn wa" data-k="sat" data-ref="${esc(f.id)}" data-n="${esc(f.n||'')}" href="${satWa(f)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>${role==='rep'?`<button class="btn g" type="button" data-slog="${esc(f.id)}">سجّل التقييم</button>`:''}`:''}${role==='admin'&&f.complaint&&f.complaintStatus!=='closed'?`<button class="btn g" type="button" data-close="${esc(f.id)}" style="grid-column:1/-1">قفل الشكوى</button>`:''}<button class="btn" type="button" data-hist="${esc(f.p)}" data-nm="${esc(f.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button></div></article>`;
+  <div class="cc-act noprint">${f.status==='open'?`<a class="btn wa" data-k="sat" data-ref="${esc(f.id)}" data-n="${esc(f.n||'')}" href="${satWa(f)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>${role==='rep'?`<button class="btn g" type="button" data-slog="${esc(f.id)}">سجّل التقييم</button>`:''}${role==='rep'&&!viewAs?`<button class="btn" type="button" data-nowa="sat" data-ref="${esc(f.id)}" data-p="${esc(f.p)}" data-n="${esc(f.n||'')}" style="grid-column:1/-1;font-size:13px;color:var(--muted)">📵 الرقم مفيهوش واتساب</button>`:''}`:''}${role==='admin'&&f.complaint&&f.complaintStatus!=='closed'?`<button class="btn g" type="button" data-close="${esc(f.id)}" style="grid-column:1/-1">قفل الشكوى</button>`:''}<button class="btn" type="button" data-hist="${esc(f.p)}" data-nm="${esc(f.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button></div></article>`;
 }
 function satDialog(f){
   $('dlgBody').innerHTML=`<div class="row"><div><div class="nm">${esc(f.n)}</div><div class="sub">طلب ${esc(f.order||'')}</div></div><button class="btn sp" value="x" type="submit">إغلاق</button></div>
@@ -994,13 +1026,13 @@ window.__upsertOrders=async(list)=>{
     if(ex.exists()){const c=ex.data();rp=c.rep;if((c.lastOrder||'')===String(o.ref))continue;
       if((c.ls||'')>=o.date&&!c.lastOrder){b.update(ref,{lastOrder:String(o.ref)});n++}else{
       const pr=[...new Set([...(o.items||[]),...String(c.pr||'').split('،').map(x=>x.trim())].filter(Boolean))].slice(0,4).join('، ');
-      const busy=['sold','dnc','wrong'].includes(c.st);
+      const busy=['sold','dnc','wrong','nowa'].includes(c.st);
       b.update(ref,{o:(+c.o||0)+1,s:Math.round((+c.s||0)+(+o.total||0)),ls:o.date,pr,lastOrder:String(o.ref),...(busy?{}:{st:'recent',next:addDays(45,new Date(o.date+'T00:00:00'))})});upd++}}
     else{rp=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rp]++;
       b.set(ref,{n:o.n||'—',c:o.c||'',e:o.e||'',o:1,s:Math.round(+o.total||0),x:0,ls:o.date,pr:(o.items||[]).slice(0,4).join('، '),cat:'',vip:false,seg:'عميل جديد',prio:9e6+created,rep:rp,st:'recent',next:addDays(45,new Date(o.date+'T00:00:00')),lc:'',ln:'',lastOrder:String(o.ref)});created++}
     if(++n>=400)await flush();
     const satRep=seller&&reps.includes(seller)?seller:rp,via_=seller?{via:sVia,soldBy:seller}:{};
-    if(o.delivered!==false&&reps.includes(satRep)){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);const fr=await getDoc(doc(db,'followups','r'+o.ref));if(fr.exists()&&fr.data().status==='wait'){b.update(fr.ref,{status:'open',due:satDue(o),...(fr.data().via?{}:{via:fr.data().via||sVia||'cust',soldBy:fr.data().rep}),deliveredSeen:ymd(),...(o.deliveredAt?{deliveredAt:o.deliveredAt}:{})});fu++;if(++n>=400)await flush()}else if(!fx.exists()&&!fr.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:satRep,...via_,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:satDue(o),deliveredSeen:ymd(),...(o.deliveredAt?{deliveredAt:o.deliveredAt}:{}),...(o.completedAt?{completedAt:o.completedAt}:{}),type:'sat',status:'open',tries:0,src:'store',...(o.assumed?{assumed:true,sallaStatus:o.status||''}:{})});fu++;if(++n>=400)await flush()}}
+    if(o.delivered!==false&&reps.includes(satRep)&&!(await callOnlySat(o.p,o,b))){const fref=doc(db,'followups','o'+o.ref);const fx=await getDoc(fref);const fr=await getDoc(doc(db,'followups','r'+o.ref));if(fr.exists()&&fr.data().status==='wait'){b.update(fr.ref,{status:'open',due:satDue(o),...(fr.data().via?{}:{via:fr.data().via||sVia||'cust',soldBy:fr.data().rep}),deliveredSeen:ymd(),...(o.deliveredAt?{deliveredAt:o.deliveredAt}:{})});fu++;if(++n>=400)await flush()}else if(!fx.exists()&&!fr.exists()){b.set(fref,{p:o.p,n:o.n||'',c:o.c||'',rep:satRep,...via_,order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:satDue(o),deliveredSeen:ymd(),...(o.deliveredAt?{deliveredAt:o.deliveredAt}:{}),...(o.completedAt?{completedAt:o.completedAt}:{}),type:'sat',status:'open',tries:0,src:'store',...(o.assumed?{assumed:true,sallaStatus:o.status||''}:{})});fu++;if(++n>=400)await flush()}}
   }
   b.set(doc(db,'config','sync'),{orders:new Date().toISOString()},{merge:true});n++;
   await flush();return {updated:upd,created,followups:fu,leadsWon:won,ordersVerified:ver};
