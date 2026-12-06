@@ -903,9 +903,10 @@ window.__weekReport=async(days=7)=>{if(role!=='admin'&&role!=='viewer')throw new
   const [C,K,Ld,Fu]=await Promise.all([g(query(collection(db,'contacts'),where('day','>=',from))),g(query(collection(db,'carts'),where('outcome','==','won'))),g(query(collection(db,'leads'),where('status','==','won'))),g(query(collection(db,'followups'),where('status','==','done')))]);
   const inR=d=>(d||'').slice(0,10)>=from&&(d||'').slice(0,10)<=to;const kw=K.filter(k=>inR(k.wonAt));
   const out=reps.map(([e,n])=>{const c=C.filter(x=>x.rep===e),sold=c.filter(x=>x.st==='sold'),cw=kw.filter(k=>k.wonCheck==='rep'&&k.wonBy===e),lw=Ld.filter(l=>l.rep===e&&inR(l.wonAt||l.verifiedAt||l.lastAt)),sat=Fu.filter(f=>f.rep===e&&inR(f.doneAt)&&f.rating);
-    const val=sold.filter(x=>x.verified).reduce((a,x)=>a+(+x.value||0),0)+cw.reduce((a,k)=>a+(+k.wonValue||0),0)+lw.filter(l=>!sold.some(x=>x.order&&x.order===l.order)).reduce((a,l)=>a+(+l.value||0),0);
+    const ords=new Map();sold.filter(x=>x.verified&&x.order).forEach(x=>ords.set(String(x.order),+x.value||0));cw.forEach(k=>{if(!ords.has(String(k.wonOrder)))ords.set(String(k.wonOrder),+k.wonValue||0)});lw.forEach(l=>{if(l.order&&!ords.has(String(l.order)))ords.set(String(l.order),+l.value||0)});
+    const val=[...ords.values()].reduce((a,v)=>a+v,0);
     return {name:n,activeDays:new Set(c.map(x=>x.day)).size,contacts:c.length,cust:c.filter(x=>!x.cart&&!x.followup&&!x.lead).length,carts:c.filter(x=>x.cart).length,sat:c.filter(x=>x.followup).length,follow:c.filter(x=>x.lead).length,noWhatsapp:c.filter(x=>x.st==='nowa').length,
-      soldTyped:sold.length,soldVerified:sold.filter(x=>x.verified).length,cartsWonAfterContact:cw.length,leadsWon:lw.length,salesValue:Math.round(val),satRated:sat.length,satAvg:sat.length?+(sat.reduce((a,f)=>a+f.rating,0)/sat.length).toFixed(1):0,complaints:sat.filter(f=>f.complaint).length}});
+      orders:ords.size,soldTyped:sold.length,soldVerified:sold.filter(x=>x.verified).length,cartsWonAfterContact:cw.length,leadsWon:lw.length,salesValue:Math.round(val),satRated:sat.length,satAvg:sat.length?+(sat.reduce((a,f)=>a+f.rating,0)/sat.length).toFixed(1):0,complaints:sat.filter(f=>f.complaint).length}});
   const sum=a=>Math.round(a.reduce((x,k)=>x+(+k.wonValue||0),0));const byR=kw.filter(k=>k.wonCheck==='rep'),alone=kw.filter(k=>k.wonCheck==='self');
   return {from,to,reps:out,cartsWon:kw.length,cartsWonByReps:byR.length,cartsWonByRepsValue:sum(byR),cartsWonAlone:alone.length,cartsWonAloneValue:sum(alone)}};
 window.__syncCarts=async(data)=>{
