@@ -462,7 +462,7 @@ const sentSet=()=>new Set(viewAs?[]:pend.map(x=>x.p));
 function hubGroups(){const today=ymd(),S=sentSet(),D=hubD||{carts:[],fus:[],leads:[],reps:[]};
   const done=new Set(plan.done||[]);
   const cust={all:planCust,hit:planCust.filter(c=>done.has(c.id)||S.has(c.id))};
-  const cTodo=D.carts.filter(k=>!k.st||k.st==='new'||(k.next&&k.next<=today)),cHit=D.carts.filter(k=>k.lc===today||S.has(k.p));
+  const cTodo=D.carts.filter(k=>((!k.st||k.st==='new')&&(+k.total||0)>=cartMin())||(k.st&&k.st!=='new'&&k.next&&k.next<=today)),cHit=D.carts.filter(k=>k.lc===today||S.has(k.p));
   const carts={all:[...new Map([...cTodo,...cHit].map(k=>[k.id,k])).values()],hit:cHit};
   const sDue=D.fus.filter(f=>f.status==='open'&&f.due<=today),sHit=D.fus.filter(f=>(f.doneAt||'').slice(0,10)===today||(f.status==='open'&&S.has(f.p)));
   /* at most satCap() a day: the rep's own sales first, then the freshest deliveries; the rest wait for the next days */
@@ -873,15 +873,17 @@ function cartCard(k){
 }
 /* sync hooks used by the scheduled task (admin session only) */
 window.__openCarts=async()=>{if(role!=='admin')throw new Error('admin only');const s=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));return s.docs.map(d=>({id:d.id,cid:d.data().cid,created:d.data().created}))};
+const cartMin=()=>+(team.cartMin??100);
 async function callOnlySat(p,o,b){try{const x=await getDoc(doc(db,'callonly',p));if(!x.exists())return false;const d=x.data();
   if(!d.sat||d.sat.order!==String(o.ref))b.set(x.ref,{status:'open',sat:{order:String(o.ref),due:satDue(o),total:+o.total||0,items:(o.items||[]).slice(0,3).join('، ')},reopenAt:new Date().toISOString()},{merge:true});return true}catch(e){return false}}
 window.__syncCarts=async(data)=>{
   if(role!=='admin')throw new Error('admin only');
   const reps=Object.keys(team.reps||{});if(!reps.length)throw new Error('no reps');
   const openS=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));const load={};reps.forEach(r=>load[r]=0);openS.docs.forEach(d=>{const r=d.data().rep;if(r in load)load[r]++});
-  let b=writeBatch(db),n=0,added=0,won=0,lost=0;const flush=async()=>{if(n){await b.commit();b=writeBatch(db);n=0}};
+  let b=writeBatch(db),n=0,added=0,won=0,lost=0,small=0;const flush=async()=>{if(n){await b.commit();b=writeBatch(db);n=0}};
   for(const k of (data.carts||[])){
     const ref=doc(db,'carts',String(k.id));const ex=await getDoc(ref);
+    if(!ex.exists()&&(+k.total||0)<cartMin()){small++;continue} /* small carts never reach the team */
     const base={cid:k.cid||null,n:k.n||'',p:k.p||'',c:k.c||'',total:+k.total||0,items:(k.items||[]).slice(0,20),created:k.created,syncedAt:new Date().toISOString(),...(k.coupon!==undefined?{coupon:k.coupon||null}:{})};
     if(ex.exists()){b.set(ref,base,{merge:true})}
     else{let rep=null,recent=null;if(k.p){try{const cs=await getDoc(doc(db,'customers',k.p));if(cs.exists()){const cd=cs.data();if(reps.includes(cd.rep))rep=cd.rep;if(cd.lc&&cd.lc>=addDays(-7))recent={lc:cd.lc,st:cd.st||'',ln:cd.ln||''};b.set(cs.ref,{cartAt:ymd()},{merge:true});n++}}catch(e){}}
@@ -894,9 +896,10 @@ window.__syncCarts=async(data)=>{
   for(const [id,ord] of Object.entries(data.won||{})){b.set(doc(db,'carts',id),{outcome:'won',wonOrder:String(ord),wonAt:new Date().toISOString()},{merge:true});won++;if(++n>=400)await flush()}
   const cut7=new Date(Date.now()-7*864e5).toISOString(),cut3=new Date(Date.now()-(+(team.cartUntouchedDays||3))*864e5).toISOString();
   openS.docs.forEach(d=>{const k=d.data();if(d.id in (data.won||{}))return;const untouched=!k.st||k.st==='new';
+    if(untouched&&(+k.total||0)<cartMin()){b.set(d.ref,{outcome:'lost',lostWhy:'small'},{merge:true});lost++;n++;return}
     if(k.created<cut7||(untouched&&k.created<cut3)){b.set(d.ref,{outcome:'lost',lostWhy:untouched?'expired':'no-buy'},{merge:true});lost++;n++}});
   b.set(doc(db,'config','sync'),{carts:new Date().toISOString()},{merge:true});n++;
-  await flush();return {added,won,lost};
+  await flush();return {added,won,lost,small};
 };
 
 /* ---------- customer satisfaction ---------- */
