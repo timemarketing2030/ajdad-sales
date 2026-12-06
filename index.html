@@ -166,7 +166,7 @@ let paceAt=0,paceBy='',paceP='',paceDay='',paceN=0,paceSub=null;
 const gapMs=()=>Math.max(0,+(team&&team.waGap!=null?team.waGap:3))*6e4;
 function startPace(){if(paceSub||!team||role==='viewer')return;try{paceSub=onSnapshot(doc(db,'pace','wa'),s=>{if(s.exists()){paceAt=+s.data().at||0;paceBy=s.data().by||'';paceP=s.data().p||'';paceDay=s.data().day||'';paceN=+s.data().n||0}},()=>{})}catch(e){}}
 /* ---------- follow-ups («متابعاتي»): a contacted customer stays with the rep for N days ---------- */
-const LEAD_ST=['talked','interested','later'];
+const LEAD_ST=['talked','interested','later','noanswer']; /* everyone the rep messaged stays in follow-ups for the window */
 const leadWin=()=>Math.max(1,+(team.leadDays||3));
 const leadId=(p,em)=>p+'__'+em.replace(/[^a-z0-9]/gi,'_');
 function leadWrite(b,ref,ld,c,em,st,x){
@@ -599,7 +599,7 @@ function logDialog(c,cart,opts){
     try{
       const b=writeBatch(db);
       const cref=doc(collection(db,'contacts'));
-      const lref=doc(db,'leads',leadId(c.id,em));let ld=null;if(!cart){try{const x=await getDoc(lref);if(x.exists())ld=x.data()}catch(e){}}
+      const lref=doc(db,'leads',leadId(c.id,em));let ld=null;{try{const x=await getDoc(lref);if(x.exists())ld=x.data()}catch(e){}}
       b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),when,day:ymd(),st,order:ord,verified:false,next:next||'',note,interest,objection,value:st==='sold'?val:0,tpl:tplName,hasProof:!!shot,...(shot?{}:{proofBy:"wa-open"}),...(opts&&opts.replaces?{replaces:opts.replaces}:{}),...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
       if(shot)b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       if(cart)b.update(doc(db,'carts',cart.id),{st,next:next||'',lc:ymd(),ln:note.slice(0,120),...(cart.firstContact?{}:{firstContact:new Date().toISOString()}),...(st==='sold'?{repOrder:ord}:{})});
@@ -607,7 +607,7 @@ function logDialog(c,cart,opts){
       if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,via:cart?'cart':'cust',soldBy:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
       if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
       await b.commit();markLogged(c.id);bumpStats(opts&&opts.replaces?null:(cart?'carts':'cust'),st==='sold');
-      if(!cart){try{const lb=writeBatch(db);leadWrite(lb,lref,ld,c,em,st,{when,wDay,note,ord,val,cid:cref.id});await lb.commit()}catch(e){console.warn('lead',e)}}
+      {try{const lb=writeBatch(db);leadWrite(lb,lref,ld,c,em,st,{when,wDay,note,ord,val,cid:cref.id});await lb.commit()}catch(e){console.warn('lead',e)}}
       if(cart){Object.assign(cart,{st,next:next||'',lc:ymd(),ln:note,firstContact:cart.firstContact||new Date().toISOString()});$('dlg').close();toast('اتسجل ✓');if(tab==='today')refreshHub();else drawCarts();return}
       Object.assign(c,{st,next,ln:note});$('dlg').close();toast(st==='sold'?'اتسجلت البيعة ✓':LEAD_ST.includes(st)?`اتسجل ✓ — ودخل متابعاتك ${leadWin()} أيام`:'اتسجل ✓');if(tab==='today')refreshHub();else if(tab==='leads')viewLeads();else if($('rGo'))$('rGo').click();
     }catch(e){$('lSave').disabled=false;$('lMsg').textContent='ما اتحفظش: '+(e.code||e.message)}
