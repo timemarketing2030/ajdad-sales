@@ -683,21 +683,33 @@ async function viewReport(admin,pre){
   if(admin&&pre)$('rR').value=pre;
   $('rGo').onclick=run;run();
 }
+/* export new library items to Drive: one JSON download (files as data URLs) that the scheduled task stages and uploads */
+const libPick=c=>c.st==='sat'&&!c.libHide&&(c.star||c.hasAudio||(c.rating||0)>=4||c.inLib);
+window.__libExport=async(max=25)=>{if(role!=='admin')throw new Error('admin only');
+  const L=(await getDocs(query(collection(db,'contacts'),where('st','==','sat')))).docs.map(d=>({id:d.id,...d.data()})).filter(c=>libPick(c)&&!c.driveAt).slice(0,max);
+  const items=[];for(const c of L){const files=[];try{const x=await getDoc(doc(db,'proofs',c.id));const pf=x.exists()?String(x.data().proof||''):'';if(pf.startsWith('data:image/'))files.push({kind:'screenshot',ext:'jpg',data:pf})}catch(e){}
+    if(c.hasAudio){try{const x=await getDoc(doc(db,'proofs',c.id+'_a'));const au=x.exists()?String(x.data().proof||''):'';if(au)files.push({kind:'voice',ext:((au.match(/^data:[^/]+\/([a-z0-9]+)/)||[])[1]||'ogg').replace('mpeg','mp3'),data:au})}catch(e){}}
+    const day=c.at?.toDate?c.at.toDate().toISOString().slice(0,10):(c.day||'');
+    items.push({id:c.id,name:(c.n||'').trim(),city:c.c||'',rating:c.rating||0,star:!!(c.star||c.inLib),rep:c.repName||'',day,order:c.satOrder||'',note:c.note||'',files})}
+  if(!items.length)return {count:0};
+  const name='ajdad-lib-'+Date.now()+'.json',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({items})],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();
+  return {count:items.length,file:name,ids:items.map(i=>i.id)}};
+window.__libMarkExported=async(map)=>{if(role!=='admin')throw new Error('admin only');const b=writeBatch(db);Object.entries(map||{}).forEach(([id,link])=>b.update(doc(db,'contacts',id),{driveAt:new Date().toISOString(),driveLink:String(link||'')}));await b.commit();return Object.keys(map||{}).length};
 /* reviews library: the good words customers said (text, screenshot, voice) — for marketing */
 let libF='all';
 async function viewLib(){const admin=role==='admin';$('app').innerHTML='<div class="card center">جاري التحميل…</div>';
   let L=[];try{L=(await getDocs(query(collection(db,'contacts'),where('st','==','sat')))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){$('app').innerHTML='<div class="card">ما قدرنا نحمّل المكتبة</div>';return}
-  L=L.filter(c=>!c.libHide&&(c.star||c.hasAudio||(c.rating||0)>=4||c.inLib)).sort((a,b)=>(b.at?.toMillis?.()||0)-(a.at?.toMillis?.()||0));
+  L=L.filter(libPick).sort((a,b)=>(b.at?.toMillis?.()||0)-(a.at?.toMillis?.()||0));
   const F={all:['الكل',()=>true],voice:['🎤 فويس',c=>c.hasAudio],star:['⭐ مميز',c=>c.star||c.inLib],five:['★5',c=>c.rating===5],todo:['لسه ما اتنشرش',c=>!c.published],pub:['✓ اتنشر',c=>c.published]};
   const list=L.filter(F[libF][1]);
-  $('app').innerHTML=`<div class="card"><div class="nm">📚 مكتبة آراء العملاء</div><div class="sub">الكلام الحلو اللي العملاء قالوه في متابعة الرضا — نص وسكرين وفويس. تنفع للتسويق بعد إذن العميل.</div>
+  $('app').innerHTML=`<div class="card"><div class="nm">📚 مكتبة آراء العملاء</div><div class="sub">الكلام الحلو اللي العملاء قالوه في متابعة الرضا — نص وسكرين وفويس. تنفع للتسويق بعد إذن العميل.</div>${team.libFolder?`<a class="btn" data-free="1" href="https://drive.google.com/drive/folders/${esc(team.libFolder)}" target="_blank" rel="noopener" style="margin-top:8px">📁 فولدر المكتبة على الدرايف</a> <span class="sub">بيتحدّث كل يوم بالليل</span>`:''}
    <div class="kp" style="margin-top:8px"><div><div class="big">${L.length}</div><div class="sub">رأي</div></div><div><div class="big">${L.filter(c=>c.hasAudio).length}</div><div class="sub">فويس</div></div><div><div class="big">${L.filter(c=>c.star||c.inLib).length}</div><div class="sub">مميز</div></div><div><div class="big">${L.filter(c=>c.published).length}</div><div class="sub">اتنشر</div></div></div></div>
    <div class="fchips" style="margin-bottom:10px">${Object.entries(F).map(([k,[t,f]])=>`<button type="button" class="fchip${libF===k?' on':''}" data-lf2="${k}">${t} <span class="sub">${L.filter(f).length}</span></button>`).join('')}</div>
    ${list.map(c=>`<div class="card"><div class="row"><b style="flex:1">${esc((c.n||'').split(' ')[0]||'عميل')}${c.c?` <span class="sub">— ${esc(c.c)}</span>`:''}</b><span style="color:var(--gold,#b8862f);font-size:18px">${'★'.repeat(c.rating||0)}</span></div>
      <div class="sub">${esc(c.repName||'')} · ${c.at?.toDate?esc(c.at.toDate().toLocaleDateString('ar-EG')):''}${c.satOrder?' · طلب '+esc(c.satOrder):''} ${c.star||c.inLib?'<span class="tag" style="background:#fff3e0;color:#b45309">⭐ مميز</span>':''} ${c.published?'<span class="tag ok">✓ اتنشر</span>':''}</div>
      ${c.note?`<p style="line-height:1.9;margin:8px 0;font-size:16px">«${esc(c.note)}»</p>`:''}
      <div data-media="${esc(c.id)}"></div>
-     <div class="row noprint" style="gap:6px;flex-wrap:wrap;margin-top:6px">${c.note?`<button class="btn" type="button" data-lcp="${esc(c.id)}">نسخ الكلام</button>`:''}<button class="btn" type="button" data-lshot="${esc(c.id)}">🖼 السكرين</button>${c.hasAudio?`<button class="btn p" type="button" data-laud="${esc(c.id)}">🎤 اسمع الفويس</button>`:''}${admin?`<button class="btn g" type="button" data-lpub="${esc(c.id)}">${c.published?'رجّعها مش منشورة':'✓ اتنشر'}</button><button class="btn" type="button" data-lhide="${esc(c.id)}" style="color:var(--muted)">شيل من المكتبة</button>`:''}</div></div>`).join('')||'<div class="card center">مفيش آراء هنا لسه. أي تقييم 4 أو 5 نجوم، أو فويس، أو «تقييم مميز» من الموظفين بيدخل هنا لوحده.</div>'}`;
+     <div class="row noprint" style="gap:6px;flex-wrap:wrap;margin-top:6px">${c.note?`<button class="btn" type="button" data-lcp="${esc(c.id)}">نسخ الكلام</button>`:''}<button class="btn" type="button" data-lshot="${esc(c.id)}">🖼 السكرين</button>${c.hasAudio?`<button class="btn p" type="button" data-laud="${esc(c.id)}">🎤 اسمع الفويس</button>`:''}${c.driveLink?`<a class="btn" data-free="1" href="${esc(c.driveLink)}" target="_blank" rel="noopener">📁 على الدرايف</a>`:''}${admin?`<button class="btn g" type="button" data-lpub="${esc(c.id)}">${c.published?'رجّعها مش منشورة':'✓ اتنشر'}</button><button class="btn" type="button" data-lhide="${esc(c.id)}" style="color:var(--muted)">شيل من المكتبة</button>`:''}</div></div>`).join('')||'<div class="card center">مفيش آراء هنا لسه. أي تقييم 4 أو 5 نجوم، أو فويس، أو «تقييم مميز» من الموظفين بيدخل هنا لوحده.</div>'}`;
   const by=Object.fromEntries(L.map(c=>[c.id,c])),box=id=>$('app').querySelector(`[data-media="${id}"]`);
   $('app').querySelectorAll('[data-lf2]').forEach(b=>b.onclick=()=>{libF=b.dataset.lf2;viewLib()});
   $('app').querySelectorAll('[data-lcp]').forEach(b=>b.onclick=()=>{const t=by[b.dataset.lcp].note;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('اتنسخ ✓'),()=>prompt('انسخ',t))});
