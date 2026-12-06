@@ -691,14 +691,21 @@ function drawReport(rows,admin){
 }
 
 /* ---------- admin ---------- */
-async function drawCallOnly(){const el=$('aCall');if(!el)return;let L=[];
-  try{L=(await getDocs(query(collection(db,'callonly'),where('status','==','open')))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return}
+async function drawCallOnly(){const el=$('aCall');if(!el)return;
+  let F=[],K=[],O={};const g=async q=>{try{return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return []}};
+  [F,K]=await Promise.all([g(query(collection(db,'contacts'),where('st','==','nowa'))),g(query(collection(db,'carts'),where('st','==','nowa')))]);
+  const S=await g(query(collection(db,'followups'),where('status','==','call')));
+  const by={};F.forEach(c=>{const x=by[c.p]=by[c.p]||{p:c.p,n:c.n,who:c.repName,at:c.when||'',items:[]};if((c.when||'')>x.at){x.at=c.when;x.who=c.repName}});
+  await Promise.all(Object.keys(by).map(async p=>{try{const o=await getDoc(doc(db,'owners',p));if(o.exists())O[p]=o.data()}catch(e){}}));
+  K.filter(k=>k.outcome==='open').forEach(k=>{const x=by[k.p]=by[k.p]||{p:k.p,n:k.n,at:'',items:[]};x.items.push({t:'cart',id:k.id,h:`🛒 سلة ${fmt(k.total||0)} ر.س — ${esc((k.items||[]).map(i=>i.n).slice(0,3).join('، '))}`})});
+  S.forEach(f=>{const x=by[f.p]=by[f.p]||{p:f.p,n:f.n,at:'',items:[]};x.items.push({t:'sat',id:f.id,h:`⭐ اسأله عن تجربته — طلب ${esc(f.order||'')} ${esc(f.prod||'')}`})});
+  const L=Object.values(by).filter(x=>x.items.length||!(O[x.p]&&O[x.p].callDone&&O[x.p].callDone>=x.at));
   if(!L.length){el.innerHTML='';return}
-  L.sort((a,b)=>String(b.reopenAt||b.at).localeCompare(String(a.reopenAt||a.at)));
-  const why=x=>[x.cart?`🛒 سلة ${fmt(x.cart.total||0)} ر.س${x.cart.items?' — '+esc(x.cart.items):''}`:'',x.sat?`⭐ رضا — طلب ${esc(x.sat.order)}${x.sat.items?' ('+esc(x.sat.items)+')':''}`:'',!x.cart&&!x.sat?({cust:'👥 عميل قديم',lead:'🔁 متابعة',sat:'⭐ رضا'}[x.kind]||''):''].filter(Boolean).join('<br>');
-  el.innerHTML=`<div class="card" style="border-color:var(--gold)"><div class="nm">📞 اتصال فقط — ${L.length}</div><div class="sub">أرقام مفيهاش واتساب. مابتنزلش للفريق، وسلاتها ورضاها الجديد بييجي هنا.</div>${L.map(x=>`<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="flex:1">${esc(x.n||'—')}</b><a class="btn p" data-free="1" href="tel:+${esc(x.p)}" dir="ltr">📞 +${esc(x.p)}</a></div><div class="sub" style="margin-top:4px">${why(x)}</div><div class="sub">علّمه ${esc(x.byName||'')}${x.at?' — '+esc(x.at.slice(0,10)):''}</div><div class="row" style="margin-top:6px"><input data-cn="${esc(x.id)}" placeholder="حصل إيه في المكالمة؟ (اختياري)" style="flex:1;min-width:0;padding:8px;border:1px solid var(--line);border-radius:10px;font:inherit"><button class="btn g" type="button" data-cdone="${esc(x.id)}">✓ اتصلت</button></div></div>`).join('')}</div>`;
-  el.querySelectorAll('[data-cdone]').forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.cdone,inp=el.querySelector(`[data-cn="${id}"]`),note=inp?inp.value:'';btn.disabled=true;
-    try{await updateDoc(doc(db,'callonly',id),{status:'done',doneAt:new Date().toISOString(),doneNote:note.slice(0,300),cart:null,sat:null});toast('اتسجل ✓');drawCallOnly()}catch(e){btn.disabled=false;toast('ما اتحفظش')}})}
+  el.innerHTML=`<div class="card" style="border-color:var(--gold)"><div class="nm">📞 اتصال فقط — ${L.length}</div><div class="sub">أرقام الفريق علّمها «مفيهاش واتساب». مابتنزلش للفريق تاني، وسلاتها ورضاها الجديد بييجي هنا ليك.</div>${L.map(x=>`<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="flex:1">${esc(x.n||'—')}</b><a class="btn p" data-free="1" href="tel:+${esc(x.p)}" dir="ltr">📞 +${esc(x.p)}</a></div>${x.items.map(i=>`<div class="sub" style="margin-top:4px">${i.h}</div>`).join('')}${x.who?`<div class="sub">علّمه ${esc(x.who)}${x.at?' — '+esc(x.at.slice(0,10)):''}</div>`:''}<div class="row" style="margin-top:6px"><input data-cn="${esc(x.p)}" placeholder="حصل إيه في المكالمة؟ (اختياري)" style="flex:1;min-width:0;padding:8px;border:1px solid var(--line);border-radius:10px;font:inherit"><button class="btn g" type="button" data-cdone="${esc(x.p)}">✓ اتصلت</button></div></div>`).join('')}</div>`;
+  el.querySelectorAll('[data-cdone]').forEach(btn=>btn.onclick=async()=>{const p=btn.dataset.cdone,x=by[p],inp=el.querySelector(`[data-cn="${p}"]`),note=(inp?inp.value:'').slice(0,300),now=new Date().toISOString();btn.disabled=true;
+    try{const b=writeBatch(db);b.set(doc(db,'owners',p),{callDone:now,callNote:note},{merge:true});
+      x.items.forEach(i=>{if(i.t==='cart')b.update(doc(db,'carts',i.id),{outcome:'lost',lostWhy:'called',ln:'اتصلت الإدارة'+(note?' — '+note:'')});else b.update(doc(db,'followups',i.id),{status:'done',comment:note||'اتصال من الإدارة',doneAt:now})});
+      await b.commit();toast('اتسجل ✓');drawCallOnly()}catch(e){btn.disabled=false;toast('ما اتحفظش: '+(e.code||e.message))}})}
 async function viewAdmin(){
   const reps=Object.entries(team.reps||{}),today=ymd();
   $('app').innerHTML=`<div class="card"><div class="nm">النهارده ${today}</div><div id="aToday" class="sub">جاري التحميل…</div></div>${Object.keys(team.viewers||{}).length?`<div class="card"><div class="nm">لوحة المتابعة</div><div class="sub">شوف اللي بيشوفه بالظبط — قراية بس من غير أي تعديل.</div>${Object.entries(team.viewers||{}).map(([e,n])=>`<div class="row" style="margin-top:8px"><b style="flex:1">${esc(n)}</b><button class="btn p" type="button" data-asv="${esc(e)}">افتح لوحته</button></div>`).join('')}</div>`:''}
@@ -846,7 +853,6 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
       if(kind==='sat')tries.push(updateDoc(doc(db,'followups',ref),{status:'nowa',doneAt:new Date().toISOString()}));
       if(kind==='lead')tries.push(updateDoc(doc(db,'leads',ref),{status:'closed',lastNote:'الرقم مفيهوش واتساب',lastAt:new Date().toISOString()}));
       tries.push(updateDoc(doc(db,'customers',p),{st:'nowa',next:'',lc:today,ln:'الرقم مفيهوش واتساب'}));
-      tries.push(setDoc(doc(db,'callonly',p),{p,n:n||'',status:'open',by:em,byName:myName(),at:new Date().toISOString(),kind,ref:ref||'',...(kind==='cart'?{cart:{id:ref,total:+b.dataset.total||0,items:b.dataset.items||''}}:{})},{merge:true}));
       await Promise.allSettled(tries);markLogged(p);bumpStats(kind==='cart'?'carts':kind==='sat'?'sat':kind==='lead'?'follow':'cust',false);
       $('dlg').close();toast('اتشال ✓ — الرقم مفيهوش واتساب');
       if(tab==='today')refreshHub();else if(tab==='leads')viewLeads();else if(typeof drawCarts==='function'&&tab==='carts')drawCarts();else if(tab==='sat')drawSat();else go(tab)}
@@ -874,8 +880,10 @@ function cartCard(k){
 /* sync hooks used by the scheduled task (admin session only) */
 window.__openCarts=async()=>{if(role!=='admin')throw new Error('admin only');const s=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));return s.docs.map(d=>({id:d.id,cid:d.data().cid,created:d.data().created}))};
 const cartMin=()=>+(team.cartMin??100);
-async function callOnlySat(p,o,b){try{const x=await getDoc(doc(db,'callonly',p));if(!x.exists())return false;const d=x.data();
-  if(!d.sat||d.sat.order!==String(o.ref))b.set(x.ref,{status:'open',sat:{order:String(o.ref),due:satDue(o),total:+o.total||0,items:(o.items||[]).slice(0,3).join('، ')},reopenAt:new Date().toISOString()},{merge:true});return true}catch(e){return false}}
+async function isNoWa(p){try{return !(await getDocs(query(collection(db,'contacts'),where('p','==',p),where('st','==','nowa'),limit(1)))).empty}catch(e){return false}}
+/* satisfaction of a no-WhatsApp number is created for the admin's call list (status 'call'), not for the team */
+async function callOnlySat(p,o,b){if(!(await isNoWa(p)))return false;const fref=doc(db,'followups','o'+o.ref);try{if((await getDoc(fref)).exists())return true}catch(e){}
+  b.set(fref,{p,n:o.n||'',c:o.c||'',rep:'',order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:satDue(o),type:'sat',status:'call',tries:0,src:'order'});return true}
 window.__syncCarts=async(data)=>{
   if(role!=='admin')throw new Error('admin only');
   const reps=Object.keys(team.reps||{});if(!reps.length)throw new Error('no reps');
@@ -889,8 +897,7 @@ window.__syncCarts=async(data)=>{
     else{let rep=null,recent=null;if(k.p){try{const cs=await getDoc(doc(db,'customers',k.p));if(cs.exists()){const cd=cs.data();if(reps.includes(cd.rep))rep=cd.rep;if(cd.lc&&cd.lc>=addDays(-7))recent={lc:cd.lc,st:cd.st||'',ln:cd.ln||''};b.set(cs.ref,{cartAt:ymd()},{merge:true});n++}}catch(e){}}
       if(!rep)rep=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rep]++;
       if(k.p){b.set(doc(db,'owners',k.p),{rep,src:'cart',n:k.n||'',at:new Date().toISOString()},{merge:true});n++}
-      let co=null;if(k.p){try{const x=await getDoc(doc(db,'callonly',k.p));if(x.exists())co=x}catch(e){}}
-      if(co){b.set(co.ref,{status:'open',cart:{id:String(k.id),total:+k.total||0,items:(k.items||[]).map(x=>x.n).slice(0,3).join('، '),created:k.created},reopenAt:new Date().toISOString()},{merge:true});n++}
+      const co=k.p?await isNoWa(k.p):false;
       b.set(ref,{...base,rep,st:co?'nowa':'new',outcome:'open',lc:'',ln:co?'رقم اتصال فقط — عند الإدارة':'',...(recent?{recent}:{})});added++}
     if(++n>=400)await flush()}
   for(const [id,ord] of Object.entries(data.won||{})){b.set(doc(db,'carts',id),{outcome:'won',wonOrder:String(ord),wonAt:new Date().toISOString()},{merge:true});won++;if(++n>=400)await flush()}
