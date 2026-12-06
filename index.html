@@ -428,6 +428,13 @@ async function loadMotivation(em){const m0=ymd().slice(0,8)+'01',w7=addDays(-6);
   let rows=[];try{rows=(await getDocs(query(collection(db,'stats'),where('day','>=',m0<w7?m0:w7)))).docs.map(d=>d.data())}catch(e){}
   let sent=null;try{const x=await getDoc(doc(db,'dayreports',em+'__'+ymd()));if(x.exists())sent=x.data()}catch(e){}
   motD={em,rows,sent};return motD}
+let salesD={};
+async function drawMySales(em){const el=$('mySales');if(!el)return;const k=em+ymd();
+  if(!salesD[k]){const w0=addDays(-6),m0=ymd().slice(0,8)+'01';const [w,m]=await Promise.all([salesFor(em,w0),salesFor(em,m0<w0?m0:w0)]);salesD[k]={w,m:{...m,list:m.list.filter(x=>x.day>=m0),get count(){return this.list.length},get value(){return Math.round(this.list.reduce((a,x)=>a+x.value,0))}}}}
+  const el2=$('mySales');if(!el2)return;const {w,m}=salesD[k];const me_=role==='rep'&&!viewAs;
+  el2.innerHTML=`<details class="card" style="border-color:var(--gold)"><summary class="row" style="cursor:pointer;list-style:none"><b style="flex:1">💰 ${me_?'بيعاتك':'بيعاته'} المؤكدة</b><span class="sp">الأسبوع: <b>${w.count}</b> بـ <b>${fmt(w.value)}</b> ر.س · الشهر: <b>${m.count}</b> بـ <b>${fmt(m.value)}</b></span></summary>
+   <div class="sub" style="margin:6px 0">بتتحسب بس بعد ما نتأكد من سلة — كل طلب مرة واحدة. اتحسبت إزاي جنب كل طلب.</div>
+   ${m.list.length?`<table><tr><th>اليوم</th><th>العميل</th><th>الطلب</th><th>القيمة</th><th>اتحسبت إزاي</th></tr>${m.list.map(x=>`<tr><td>${esc(x.day.slice(5))}</td><td>${esc((x.n||'').trim())}</td><td dir="ltr">${esc(x.order)}</td><td>${fmt(x.value)}</td><td style="font-size:13px">${esc(x.how)}</td></tr>`).join('')}</table>`:'<div class="sub">لسه مفيش بيعات مؤكدة الشهر ده — أول بيعة جاية 💪</div>'}</details>`}
 function motivationCard(em){if(!motD||motD.em!==em)return '';const R_=motD.rows,today=ymd(),m0=today.slice(0,8)+'01';
   const reps=Object.entries(team.reps||{});const by=(e,f)=>R_.filter(r=>r.rep===e&&f(r));const sum=(a,k)=>a.reduce((x,r)=>x+(+r[k]||0),0);
   const tToday=reps.map(([e,n])=>({e,n,c:sum(by(e,r=>r.day===today),'contacts')})).sort((a,b)=>b.c-a.c);
@@ -490,6 +497,7 @@ function drawToday(){if(hubSec)return drawSec(hubSec);
   $('app').querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{pushNav();hubSec=b.dataset.sec;scrollTo(0,0);drawSec(hubSec)});
   if($('hubNotice'))$('hubNotice').onclick=()=>showNotice(true);
   if($('hubReport'))$('hubReport').onclick=sendDayReport;if($('hubReport2'))$('hubReport2').onclick=e=>{e.preventDefault();sendDayReport()};
+  {const em_=viewAs||me.email.toLowerCase();const sc=document.createElement('div');sc.id='mySales';$('app').append(sc);drawMySales(em_);}
   {const em_=viewAs||me.email.toLowerCase();const mc=document.createElement('div');mc.innerHTML=motivationCard(em_);if(mc.firstChild)$('app').append(mc.firstChild);if(!motD||motD.em!==em_)loadMotivation(em_).then(()=>{if(tab==='today'&&!hubSec)drawToday()})}
   if(viewAs)bindPv();
   if(!hubD||hubD.em!==(viewAs||me.email.toLowerCase()))loadHub(true).then(()=>{if(tab==='today'&&!hubSec)drawToday()});
@@ -956,16 +964,27 @@ async function isNoWa(p){try{return !(await getDocs(query(collection(db,'contact
 /* satisfaction of a no-WhatsApp number is created for the admin's call list (status 'call'), not for the team */
 async function callOnlySat(p,o,b){if(!(await isNoWa(p)))return false;const fref=doc(db,'followups','o'+o.ref);try{if((await getDoc(fref)).exists())return true}catch(e){}
   b.set(fref,{p,n:o.n||'',c:o.c||'',rep:'',order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:satDue(o),type:'sat',status:'call',tries:0,src:'order'});return true}
+/* the one place sales are counted: each order once, only confirmed ones
+   1) order number the rep typed and Salla confirmed  2) abandoned cart the rep talked to, bought after within the window  3) follow-up the system or admin confirmed */
+async function salesFor(em,from,to){to=to||ymd();const g=async q=>{try{return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return []}};
+  const inR=d=>{d=(d||'').slice(0,10);return d>=from&&d<=to};
+  const [C,K,L]=await Promise.all([g(query(collection(db,'contacts'),where('rep','==',em),where('st','==','sold'))),g(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','won'))),g(query(collection(db,'leads'),where('rep','==',em),where('status','==','won')))]);
+  const M=new Map();
+  C.filter(x=>x.verified&&x.order&&inR(x.day)).forEach(x=>M.set(String(x.order),{order:String(x.order),n:x.n||'',value:+x.value||0,day:x.day,how:x.cart?'🛒 سلة — كتبت رقم الطلب':x.fromSat?'⭐ طلب تاني من الرضا':'✍️ كتبت رقم الطلب'}));
+  K.filter(k=>k.wonCheck==='rep'&&k.wonBy===em&&inR(k.wonAt)).forEach(k=>{if(!M.has(String(k.wonOrder)))M.set(String(k.wonOrder),{order:String(k.wonOrder),n:k.n||'',value:+k.wonValue||0,day:(k.wonAt||'').slice(0,10),how:'🛒 سلة كلّمتها واشترى بعدها'})});
+  L.filter(l=>l.order&&inR(l.wonAt||l.verifiedAt||l.orderDate)).forEach(l=>{if(!M.has(String(l.order)))M.set(String(l.order),{order:String(l.order),n:l.n||'',value:+l.value||0,day:(l.wonAt||l.verifiedAt||l.orderDate||'').slice(0,10),how:l.src==='admin'?'🛠 اتحسبت من الإدارة':'🔁 متابعة — السيستم لقى الطلب'})});
+  const list=[...M.values()].sort((a,b)=>b.day.localeCompare(a.day));return {list,count:list.length,value:Math.round(list.reduce((a,x)=>a+x.value,0))}}
+window.__salesFor=salesFor;
 /* weekly summary for the owner (admin only, read-only) */
 window.__weekReport=async(days=7)=>{if(role!=='admin'&&role!=='viewer')throw new Error('admin only');
   const from=addDays(-(days-1)),to=ymd(),reps=Object.entries(team.reps||{});const g=async q=>{try{return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return []}};
   const [C,K,Ld,Fu]=await Promise.all([g(query(collection(db,'contacts'),where('day','>=',from))),g(query(collection(db,'carts'),where('outcome','==','won'))),g(query(collection(db,'leads'),where('status','==','won'))),g(query(collection(db,'followups'),where('status','==','done')))]);
   const inR=d=>(d||'').slice(0,10)>=from&&(d||'').slice(0,10)<=to;const kw=K.filter(k=>inR(k.wonAt));
+  const SFm=Object.fromEntries(await Promise.all(reps.map(async([e])=>[e,await salesFor(e,from,to)])));
   const out=reps.map(([e,n])=>{const c=C.filter(x=>x.rep===e),sold=c.filter(x=>x.st==='sold'),cw=kw.filter(k=>k.wonCheck==='rep'&&k.wonBy===e),lw=Ld.filter(l=>l.rep===e&&inR(l.wonAt||l.verifiedAt||l.lastAt)),sat=Fu.filter(f=>f.rep===e&&inR(f.doneAt)&&f.rating);
-    const ords=new Map();sold.filter(x=>x.verified&&x.order).forEach(x=>ords.set(String(x.order),+x.value||0));cw.forEach(k=>{if(!ords.has(String(k.wonOrder)))ords.set(String(k.wonOrder),+k.wonValue||0)});lw.forEach(l=>{if(l.order&&!ords.has(String(l.order)))ords.set(String(l.order),+l.value||0)});
-    const val=[...ords.values()].reduce((a,v)=>a+v,0);
+    const SF=SFm[e],ords={size:SF.count},val=SF.value;
     return {name:n,activeDays:new Set(c.map(x=>x.day)).size,contacts:c.length,cust:c.filter(x=>!x.cart&&!x.followup&&!x.lead).length,carts:c.filter(x=>x.cart).length,sat:c.filter(x=>x.followup).length,follow:c.filter(x=>x.lead).length,noWhatsapp:c.filter(x=>x.st==='nowa').length,
-      orders:ords.size,soldTyped:sold.length,soldVerified:sold.filter(x=>x.verified).length,cartsWonAfterContact:cw.length,leadsWon:lw.length,salesValue:Math.round(val),satRated:sat.length,satAvg:sat.length?+(sat.reduce((a,f)=>a+f.rating,0)/sat.length).toFixed(1):0,complaints:sat.filter(f=>f.complaint).length}});
+      orders:ords.size,salesList:SF.list,soldTyped:sold.length,soldVerified:sold.filter(x=>x.verified).length,cartsWonAfterContact:cw.length,leadsWon:lw.length,salesValue:Math.round(val),satRated:sat.length,satAvg:sat.length?+(sat.reduce((a,f)=>a+f.rating,0)/sat.length).toFixed(1):0,complaints:sat.filter(f=>f.complaint).length}});
   const sum=a=>Math.round(a.reduce((x,k)=>x+(+k.wonValue||0),0));const byR=kw.filter(k=>k.wonCheck==='rep'),alone=kw.filter(k=>k.wonCheck==='self');
   return {from,to,reps:out,cartsWon:kw.length,cartsWonByReps:byR.length,cartsWonByRepsValue:sum(byR),cartsWonAlone:alone.length,cartsWonAloneValue:sum(alone)}};
 window.__syncCarts=async(data)=>{
