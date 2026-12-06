@@ -184,6 +184,10 @@ function checkTag(x){if(x.check&&x.check!=='ok')return `<span class="tag" style=
   const t=Date.parse(x.wonAt||'')||0;return t&&Date.now()-t>3*864e5?'<span class="tag" style="background:var(--red);color:#fff">⚠️ الرقم مش لاقيينه في سلة</span>':'<span class="tag">مستني تأكيد سلة</span>'}
 const daysLeft=l=>{const d=Math.round((Date.parse(l.until+'T00:00:00')-Date.parse(ymd()+'T00:00:00'))/864e5);return d};
 let leadRep='',leadF='all',leadQ='';
+/* ready-made follow-up reports: one tap fills the report and picks the status (rep can still edit the text) */
+const QUICK=[['noanswer','📵 بعتله ولسه ما ردّش — هتابع معاه تاني'],['noanswer','👀 شاف الرسالة وما ردّش'],['talked','💭 رد وقال هيشوف المنتجات ويرجعلي'],['talked','💰 سأل عن السعر/الشحن ولسه بيفكر'],['interested','👍 مهتم — بعتله لينك المنتج/الصور'],['interested','🎁 طلب كود خصم أو عرض'],['later','📅 قال هيطلب بعد الراتب / آخر الشهر'],['later','⏰ مشغول — قال كلّمني وقت تاني'],['notint','🙅 قال مش محتاج دلوقتي'],['notint','📦 بيدوّر على منتج مش عندنا']];
+const quickH=id=>`<div class="fchips" id="${id}" style="margin-top:4px">${((team.quickNotes&&team.quickNotes.length)?team.quickNotes:QUICK).map(([k,t],i)=>`<button type="button" class="fchip" data-qi="${i}" data-qs="${k}" style="font-size:13px">${esc(t)}</button>`).join('')}</div>`;
+function bindQuick(boxId,noteId,setSt){const box=$(boxId);if(!box)return;box.querySelectorAll('[data-qi]').forEach(c=>c.onclick=()=>{const t=c.textContent.replace(/^\S+\s/,'').trim(),n=$(noteId);n.value=n.value.trim()?n.value.trim()+' — '+t:t;setSt(c.dataset.qs);box.querySelectorAll('.fchip').forEach(x=>x.classList.toggle('on',x===c))})}
 const FST=[['talked','اتكلمنا — لسه بيفكر'],['interested','مهتم'],['later','يتواصل لاحقاً'],['noanswer','ما ردّش'],['notint','مش مهتم'],['sold','اشترى ✓']];
 function leadCard(l,watch,who){const d=daysLeft(l);const tag=d<=0?'<span class="tag" style="background:var(--red);color:#fff">آخر يوم النهارده</span>':d===1?'<span class="tag">فاضل بكرة</span>':`<span class="tag">فاضل ${d} أيام</span>`;
   const done=(l.lastAt||'').slice(0,10)===ymd();
@@ -202,12 +206,13 @@ function followDialog(l,preset,after){
   <a class="btn wa" data-free="1" href="https://wa.me/${esc(l.p)}" target="_blank" rel="noopener" style="width:100%;margin-top:10px">${WA_SVG} افتح المحادثة وشوف وصلت لفين</a>
   <div class="f">العميل وصل لإيه؟<input type="hidden" id="fSt" value="talked"><div class="fchips" id="fChips">${FST.map(([k,v])=>`<button type="button" class="fchip${k==='sold'?' sold':''}" data-v="${k}">${k==='sold'?'💰 اشترى':v}</button>`).join('')}</div></div>
   <label class="f" id="fOrdW">💰 لو اشترى: رقم الطلب في سلة<input id="fOrd" inputmode="numeric" placeholder="مثال: 302799589"><span class="sub" style="font-weight:400">كتابة الرقم بتسجّلها بيعة — والقيمة والمنتجات بنسحبها من سلة</span></label>
+  <div class="f">⚡ تقرير جاهز (دوسة واحدة)${quickH('fQuick')}</div>
   <label class="f">لقيت إيه؟ (التقرير)<textarea id="fNote" rows="3" placeholder="مثال: لسه ماردّش على العرض، قال هيطلب بعد الراتب."></textarea></label>
   <label class="shotzone" id="fZone" style="padding:12px"><input id="fShot" type="file" accept="image/*" hidden><span class="ic">📷</span><b>سكرين شوت (اختياري)</b></label><img id="fPrev" class="shot hide" alt="">
   <button class="btn p" id="fSave" type="button" style="width:100%;margin-top:12px">حفظ المتابعة</button><p class="sub" id="fMsg"></p>`;
   let shot=null;
   const setSt=v=>{$('fSt').value=v;$('fChips').querySelectorAll('.fchip').forEach(c=>c.classList.toggle('on',c.dataset.v===v));if(v==='sold')$('fOrd').focus()};
-  $('fChips').querySelectorAll('.fchip').forEach(c=>c.onclick=()=>setSt(c.dataset.v));setSt(preset||'talked');
+  $('fChips').querySelectorAll('.fchip').forEach(c=>c.onclick=()=>setSt(c.dataset.v));setSt(preset||'talked');bindQuick('fQuick','fNote',v=>{if(FST.some(x=>x[0]===v))setSt(v)});
   $('fOrd').oninput=()=>{if($('fOrd').value.replace(/\D/g,'').length>=6&&$('fSt').value!=='sold')setSt('sold')};
   $('fShot').onchange=async()=>{const f=$('fShot').files[0];if(!f)return;try{shot=await compress(f);$('fPrev').src=shot;$('fPrev').classList.remove('hide');$('fZone').classList.add('got')}catch(e){shot=null}};
   $('dlgBody').onpaste=async e=>{const it=[...(e.clipboardData||{}).items||[]].find(x=>x.type.startsWith('image/'));if(it){try{shot=await compress(it.getAsFile());$('fPrev').src=shot;$('fPrev').classList.remove('hide');$('fZone').classList.add('got')}catch(_){}}};
@@ -560,6 +565,7 @@ function logDialog(c,cart,opts){
   <a class="btn" data-free="1" href="https://wa.me/${esc(c.id)}" target="_blank" rel="noopener" style="width:100%;margin-top:10px">💬 افتح المحادثة عشان تصوّرها</a>
   <label class="shotzone" id="lZone"><input id="lShot" type="file" accept="image/*" hidden><span class="ic">📷</span><b>${opts&&opts.fromChat?'رجعت من الشات؟ دوس هنا واختار آخر لقطة':'ارفع سكرين شوت المحادثة'}</b><span class="sub">${matchMedia('(pointer:fine)').matches?'دوس هنا واختار الصورة — أو الصقها Ctrl+V':'في الشات صوّر الشاشة (زرار الباور + خفض الصوت)، وارجع دوس هنا — آخر لقطة بتظهر أول صورة'} · إجباري</span></label>
   <img id="lPrev" class="shot hide" alt="معاينة الإثبات">
+  <div class="f">⚡ تقرير جاهز (دوسة واحدة)${quickH('lQuick')}</div>
   <label class="f">تقرير المحادثة (إجباري) — العميل قال إيه وإنت رديت بإيه<textarea id="lNote" rows="4" placeholder="مثال: سأل عن مسك سلك وهل فيه حجم أكبر، قلتله متوفر 100مل بـ 96 ريال، قال هيطلب آخر الشهر بعد الراتب."></textarea></label>
   <label class="f">المنتجات اللي سأل عنها أو مهتم بيها<input id="lInt" placeholder="مثال: مسك سلك، بخور"></label>
   <label class="f">سبب عدم الشراء / اعتراض العميل<select id="lObj">${OBJ.map(o=>`<option value="${o}">${o||'— مفيش —'}</option>`).join('')}</select></label>
@@ -570,7 +576,7 @@ function logDialog(c,cart,opts){
    const mn=new Date(Date.now()-7*864e5);mn.setMinutes(mn.getMinutes()-mn.getTimezoneOffset());$('lWhen').min=mn.toISOString().slice(0,16)}
   if(opts&&opts.st)$('lSt').value=opts.st;
   const upd=()=>{const st=$('lSt').value;$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):'';if(st==='sold')$('lOrd').focus()};
-  $('lSt').onchange=upd;upd();$('lOrd').oninput=()=>{if($('lOrd').value.replace(/\D/g,'').length>=6&&$('lSt').value!=='sold'){$('lSt').value='sold';upd()}};
+  $('lSt').onchange=upd;upd();bindQuick('lQuick','lNote',v=>{if(ST[v]){$('lSt').value=v;upd()}});$('lOrd').oninput=()=>{if($('lOrd').value.replace(/\D/g,'').length>=6&&$('lSt').value!=='sold'){$('lSt').value='sold';upd()}};
   $('lTpl').value=String(cart?seedIdx(cart.p,tpls.length):pickTpl(c.id,tpls));
   $('lTpl').onchange=()=>$('lWa').href=wa(+$('lTpl').value);
   const takeShot=async f=>{if(!f)return;$('lMsg').textContent='بنجهز الصورة…';try{shot=await compress(f);$('lPrev').src=shot;$('lPrev').classList.remove('hide');$('lZone').classList.add('got');$('lZone').querySelector('b').textContent='✓ الإثبات اترفع — دوس لو عايز تغيّره';$('lMsg').textContent=''}catch(e){shot=null;$('lMsg').textContent='الصورة مش مقروءة، جرّب صورة تانية.'}};
