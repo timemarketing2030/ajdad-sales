@@ -578,7 +578,7 @@ function logDialog(c,cart,opts){
   {const d=new Date(opts&&opts.when?opts.when:Date.now());d.setMinutes(d.getMinutes()-d.getTimezoneOffset());$('lWhen').value=d.toISOString().slice(0,16);
    const mn=new Date(Date.now()-7*864e5);mn.setMinutes(mn.getMinutes()-mn.getTimezoneOffset());$('lWhen').min=mn.toISOString().slice(0,16)}
   if(opts&&opts.st)$('lSt').value=opts.st;
-  const upd=()=>{const st=$('lSt').value;$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):'';if(st==='sold')$('lOrd').focus();const op=pend.some(x=>x.p===c.id)||paceP===c.id;$('lZone').style.opacity=st==='noanswer'&&op?.55:1;$('lZone').querySelector('b').textContent=st==='noanswer'&&op?'ما ردّش؟ مش محتاج سكرين — إنت فتحت له الواتساب من التطبيق':(opts&&opts.fromChat?'رجعت من الشات؟ دوس هنا واختار آخر لقطة':'ارفع سكرين شوت المحادثة')};
+  const upd=()=>{const st=$('lSt').value;$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):'';if(st==='sold')$('lOrd').focus();const op=pend.some(x=>x.p===c.id)||paceP===c.id;$('lZone').style.opacity=op?.55:1;$('lZone').querySelector('b').textContent=op?'سكرين اختياري — إنت فتحت له الواتساب من التطبيق':(opts&&opts.fromChat?'رجعت من الشات؟ دوس هنا واختار آخر لقطة':'ارفع سكرين شوت المحادثة')};
   $('lSt').onchange=upd;upd();bindQuick('lQuick','lNote',v=>{if(ST[v]){$('lSt').value=v;upd()}});$('lOrd').oninput=()=>{if($('lOrd').value.replace(/\D/g,'').length>=6&&$('lSt').value!=='sold'){$('lSt').value='sold';upd()}};
   $('lTpl').value=String(cart?seedIdx(cart.p,tpls.length):pickTpl(c.id,tpls));
   $('lTpl').onchange=()=>$('lWa').href=wa(+$('lTpl').value);
@@ -589,7 +589,7 @@ function logDialog(c,cart,opts){
     const st=$('lSt').value,ord=$('lOrd').value.replace(/\D/g,''),note=$('lNote').value.trim().slice(0,1500),next=$('lNext').value,interest=$('lInt').value.trim().slice(0,200),objection=$('lObj').value;
     if(note.length<15&&!['noanswer','wrong'].includes(st))return $('lMsg').textContent='اكتب تقرير المحادثة: العميل قال إيه وإنت رديت بإيه (سطر على الأقل).';
     const opened=pend.some(x=>x.p===c.id)||paceP===c.id;
-    if(!shot&&!(st==='noanswer'&&opened))return $('lMsg').textContent=st==='noanswer'?'افتح الواتساب للعميل من التطبيق الأول (أو ارفع سكرين شوت).':'لازم ترفع سكرين شوت من المحادثة.';
+    if(!shot&&!opened)return $('lMsg').textContent='افتح الواتساب للعميل من زرار التطبيق الأول — أو ارفع سكرين شوت من المحادثة.';
     const val=0,tplName=(tpls[+$('lTpl').value]||{}).n||'';
     if(st==='sold'&&!/^\d{6,12}$/.test(ord))return $('lMsg').textContent='اكتب رقم الطلب من سلة صح (أرقام بس، زي 302799589).';
     const whenD=new Date($('lWhen').value||Date.now());if(isNaN(whenD)||whenD>new Date(Date.now()+6e4))return $('lMsg').textContent='وقت التواصل مش مظبوط.';
