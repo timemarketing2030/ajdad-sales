@@ -600,16 +600,16 @@ function logDialog(c,cart,opts){
       const b=writeBatch(db);
       const cref=doc(collection(db,'contacts'));
       const lref=doc(db,'leads',leadId(c.id,em));let ld=null;if(!cart){try{const x=await getDoc(lref);if(x.exists())ld=x.data()}catch(e){}}
-      b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),when,day:ymd(),st,order:ord,verified:false,next:next||'',note,interest,objection,value:st==='sold'?val:0,tpl:tplName,hasProof:!!shot,...(shot?{}:{proofBy:"wa-open"}),...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
+      b.set(cref,{p:c.id,n:c.n,c:c.c||'',rep:em,repName:myName(),at:serverTimestamp(),when,day:ymd(),st,order:ord,verified:false,next:next||'',note,interest,objection,value:st==='sold'?val:0,tpl:tplName,hasProof:!!shot,...(shot?{}:{proofBy:"wa-open"}),...(opts&&opts.replaces?{replaces:opts.replaces}:{}),...(cart?{cart:cart.id,cartTotal:cart.total}:{})});
       if(shot)b.set(doc(db,'proofs',cref.id),{rep:em,proof:shot});
       if(cart)b.update(doc(db,'carts',cart.id),{st,next:next||'',lc:ymd(),ln:note.slice(0,120),...(cart.firstContact?{}:{firstContact:new Date().toISOString()}),...(st==='sold'?{repOrder:ord}:{})});
       else b.update(doc(db,'customers',c.id),{st,next:next||null,lc:ymd(),ln:note.slice(0,120)});
       if(st==='sold')b.set(doc(db,'followups','r'+ord),{p:c.id,n:c.n,c:c.c||'',rep:em,via:cart?'cart':'cust',soldBy:em,order:ord,value:val,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'});
       if(!cart&&plan&&plan.ids.includes(c.id)&&!(plan.done||[]).includes(c.id)){plan.done=[...(plan.done||[]),c.id];b.update(doc(db,'plans',plan.id),{done:plan.done})}
-      await b.commit();markLogged(c.id);bumpStats(cart?'carts':'cust',st==='sold');
+      await b.commit();markLogged(c.id);bumpStats(opts&&opts.replaces?null:(cart?'carts':'cust'),st==='sold');
       if(!cart){try{const lb=writeBatch(db);leadWrite(lb,lref,ld,c,em,st,{when,wDay,note,ord,val,cid:cref.id});await lb.commit()}catch(e){console.warn('lead',e)}}
       if(cart){Object.assign(cart,{st,next:next||'',lc:ymd(),ln:note,firstContact:cart.firstContact||new Date().toISOString()});$('dlg').close();toast('اتسجل ✓');if(tab==='today')refreshHub();else drawCarts();return}
-      Object.assign(c,{st,next,ln:note});$('dlg').close();toast(st==='sold'?'اتسجلت البيعة ✓':LEAD_ST.includes(st)?`اتسجل ✓ — ودخل متابعاتك ${leadWin()} أيام`:'اتسجل ✓');if(tab==='today')refreshHub();else if(tab==='leads')viewLeads();
+      Object.assign(c,{st,next,ln:note});$('dlg').close();toast(st==='sold'?'اتسجلت البيعة ✓':LEAD_ST.includes(st)?`اتسجل ✓ — ودخل متابعاتك ${leadWin()} أيام`:'اتسجل ✓');if(tab==='today')refreshHub();else if(tab==='leads')viewLeads();else if($('rGo'))$('rGo').click();
     }catch(e){$('lSave').disabled=false;$('lMsg').textContent='ما اتحفظش: '+(e.code||e.message)}
   };
   $('dlg').showModal();
@@ -684,19 +684,22 @@ async function viewReport(admin,pre){
   $('rGo').onclick=run;run();
 }
 function drawReport(rows,admin){
+  {const gone=new Set(rows.map(r=>r.replaces).filter(Boolean));rows=rows.filter(r=>!gone.has(r.id))} /* a later edit replaces the old line */
   const s=summary(rows),sold=rows.filter(r=>r.st==='sold');
   const byRep={};rows.forEach(r=>{(byRep[r.repName]??={n:0,sold:0});byRep[r.repName].n++;if(r.st==='sold')byRep[r.repName].sold++});
   $('rOut').innerHTML=`<div class="card"><div class="kp"><div><div class="big">${rows.length}</div><div class="sub">تواصل</div></div><div><div class="big">${s.sold||0}</div><div class="sub">طلبات اتقفلت</div></div><div><div class="big">${s.interested||0}</div><div class="sub">مهتم</div></div><div><div class="big">${s.noanswer||0}</div><div class="sub">ما ردش</div></div><div><div class="big">${(s.notint||0)+(s.dnc||0)}</div><div class="sub">غير مهتم</div></div></div>
   ${admin&&Object.keys(byRep).length>1?`<table style="margin-top:10px"><tr><th>الموظف</th><th>تواصل</th><th>باع</th></tr>${Object.entries(byRep).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.n}</td><td>${v.sold}</td></tr>`).join('')}</table>`:''}
   <div class="row noprint" style="margin-top:10px"><button class="btn p" id="rCsv" type="button">تنزيل إكسيل (CSV)</button><button class="btn" id="rPrint" type="button">طباعة / PDF</button></div></div>
   <div class="card scroll"><table><tr><th>الوقت</th>${admin?'<th>الموظف</th>':''}<th>العميل</th><th>النتيجة</th><th>رقم الطلب</th><th>تقرير المحادثة</th><th class="noprint">الإثبات</th></tr>
-  ${rows.map(r=>`<tr><td>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}))}</td>${admin?`<td>${esc(r.repName)}</td>`:''}<td>${admin?`<button type="button" class="btn noprint" data-hist="${esc(r.p)}" style="min-height:30px;padding:0 8px;font-weight:600">${esc(r.n)}</button><span class="hide">${esc(r.n)}</span>`:esc(r.n)}<div class="sub" dir="ltr" style="text-align:end">+${esc(r.p)}</div></td><td>${esc(ST[r.st]||r.st)}</td><td>${esc(r.order||'')}${r.st==='sold'?(r.verified?' <span class="tag ok">متأكد</span>':role==='admin'?` <button class="btn noprint" type="button" data-ver="${esc(r.id)}" style="min-height:32px;padding:2px 8px">أكّد</button>`:' <span class="tag">بيتراجع</span>'):''}</td><td style="white-space:pre-wrap">${esc(r.note||'')}${r.interest?`<div class="sub">مهتم: ${esc(r.interest)}</div>`:''}${r.objection?`<div class="sub">اعتراض: ${esc(r.objection)}</div>`:''}</td><td class="noprint"><button class="btn" type="button" data-pf="${esc(r.id)}" style="min-height:32px;padding:2px 8px">عرض</button></td></tr>`).join('')||'<tr><td colspan="7">مفيش تواصل في الفترة دي.</td></tr>'}</table></div>`;
+  ${rows.map(r=>`<tr><td>${esc(r.at.toDate().toLocaleString('ar-EG',{dateStyle:'short',timeStyle:'short'}))}</td>${admin?`<td>${esc(r.repName)}</td>`:''}<td>${admin?`<button type="button" class="btn noprint" data-hist="${esc(r.p)}" style="min-height:30px;padding:0 8px;font-weight:600">${esc(r.n)}</button><span class="hide">${esc(r.n)}</span>`:esc(r.n)}<div class="sub" dir="ltr" style="text-align:end">+${esc(r.p)}</div></td><td>${esc(ST[r.st]||r.st)}${r.replaces?' <span class="sub">(اتعدّل)</span>':''}${role==='rep'&&!viewAs&&['noanswer','talked','later','interested'].includes(r.st)&&r.day>=addDays(-3)?`<br><button type="button" class="btn noprint" data-redo="${esc(r.id)}" style="min-height:30px;padding:0 8px;font-size:13px;margin-top:4px">✏️ رد بعدين؟ عدّل</button>`:''}</td><td>${esc(r.order||'')}${r.st==='sold'?(r.verified?' <span class="tag ok">متأكد</span>':role==='admin'?` <button class="btn noprint" type="button" data-ver="${esc(r.id)}" style="min-height:32px;padding:2px 8px">أكّد</button>`:' <span class="tag">بيتراجع</span>'):''}</td><td style="white-space:pre-wrap">${esc(r.note||'')}${r.interest?`<div class="sub">مهتم: ${esc(r.interest)}</div>`:''}${r.objection?`<div class="sub">اعتراض: ${esc(r.objection)}</div>`:''}</td><td class="noprint"><button class="btn" type="button" data-pf="${esc(r.id)}" style="min-height:32px;padding:2px 8px">عرض</button></td></tr>`).join('')||'<tr><td colspan="7">مفيش تواصل في الفترة دي.</td></tr>'}</table></div>`;
   $('rCsv').onclick=()=>download(`تقرير-${admin?'الفريق':myName()}-${$('rF').value}-${$('rT').value}.csv`,csv(rows));
   $('rPrint').onclick=()=>print();
   const byId=Object.fromEntries(rows.map(r=>[r.id,r]));
   $('rOut').querySelectorAll('[data-pf]').forEach(b=>b.onclick=async()=>{const r=byId[b.dataset.pf];let pf='';try{const s=await getDoc(doc(db,'proofs',r.id));pf=s.exists()?String(s.data().proof||''):''}catch(e){}
     $('dlgBody').innerHTML=`<div class="row"><div class="nm">${esc(r.n)}</div><button class="btn sp" value="x" type="submit">إغلاق</button></div><div class="sub">${esc(r.repName)} · ${esc(ST[r.st]||r.st)}${r.order?' · طلب '+esc(r.order):''}</div>${pf.startsWith('data:image/jpeg;base64,')?`<img class="shot" src="${pf}" alt="إثبات التواصل">`:'<p>مفيش صورة.</p>'}`;$('dlg').showModal()});
   $('rOut').querySelectorAll('[data-hist]').forEach(b=>b.onclick=()=>custHistory(b.dataset.hist,b.textContent));
+  $('rOut').querySelectorAll('[data-redo]').forEach(b=>b.onclick=async()=>{const r=byId[b.dataset.redo];let cart=null;if(r.cart){try{const x=await getDoc(doc(db,'carts',r.cart));if(x.exists())cart={id:x.id,...x.data()}}catch(e){}}
+    logDialog({id:r.p,n:r.n,c:r.c||''},cart,{replaces:r.id,fromChat:true})});
   $('rOut').querySelectorAll('[data-ver]').forEach(b=>b.onclick=async()=>{try{await updateDoc(doc(db,'contacts',b.dataset.ver),{verified:true});b.outerHTML='<span class="tag ok">متأكد</span>';toast('اتأكد ✓')}catch(e){toast('ما اتحفظش')}});
 }
 
