@@ -194,7 +194,7 @@ async function leadCust(l){if(cache[l.p])return cache[l.p];try{const x=await get
 function bindLeads(root,L,after){const get=id=>L.find(l=>l.id===id);
   root.querySelectorAll('[data-lf]').forEach(b=>b.onclick=()=>{const l=get(b.dataset.lf);if(l&&l.p&&role==='rep'&&!viewAs)window.open('https://wa.me/'+l.p,'_blank','noopener');followDialog(l,null,after)});
   root.querySelectorAll('[data-lw]').forEach(b=>b.onclick=()=>followDialog(get(b.dataset.lw),'sold',after));
-  root.querySelectorAll('[data-lp]').forEach(b=>b.onclick=async()=>{const l=get(b.dataset.lp);logDialog(await leadCust(l),null,{when:l.from+'T12:00:00'})});
+  root.querySelectorAll('[data-lp]').forEach(b=>b.onclick=async()=>{const l=get(b.dataset.lp);if(l&&l.p&&role==='rep'&&!viewAs)window.open('https://wa.me/'+l.p,'_blank','noopener');logDialog(await leadCust(l),null,{when:l.from+'T12:00:00',fromChat:true})});
   root.querySelectorAll('[data-lv]').forEach(b=>b.onclick=async()=>{const l=get(b.dataset.lv);try{await updateDoc(doc(db,'leads',l.id),{status:'void',closedAt:new Date().toISOString()});l.status='void';after&&after()}catch(e){toast('ما اتحفظش')}})}
 /* follow-up report: open the chat, see where it stands, write what you found — no new message needed */
 function followDialog(l,preset,after){
@@ -557,7 +557,8 @@ function logDialog(c,cart,opts){
   <div id="lOrdW"><label class="f">💰 لو اشترى: رقم الطلب في سلة<input id="lOrd" inputmode="numeric" placeholder="مثال: 302799589"><span class="sub" style="font-weight:400">كتابة الرقم بتسجّلها «اشترى» — والقيمة والمنتجات بنسحبها من سلة ونتأكد منها</span></label></div>
   <label class="f">وقت التواصل الفعلي (لو كلمته قبل كده غيّره)<input id="lWhen" type="datetime-local"></label>
   <label class="f">موعد المتابعة الجاي<input id="lNext" type="date"></label>
-  <label class="shotzone" id="lZone"><input id="lShot" type="file" accept="image/*" hidden><span class="ic">📷</span><b>ارفع سكرين شوت المحادثة</b><span class="sub">دوس هنا واختار الصورة من المعرض${matchMedia('(pointer:fine)').matches?' — أو الصقها Ctrl+V':''} · إجباري</span></label>
+  <a class="btn" data-free="1" href="https://wa.me/${esc(c.id)}" target="_blank" rel="noopener" style="width:100%;margin-top:10px">💬 افتح المحادثة عشان تصوّرها</a>
+  <label class="shotzone" id="lZone"><input id="lShot" type="file" accept="image/*" hidden><span class="ic">📷</span><b>${opts&&opts.fromChat?'رجعت من الشات؟ دوس هنا واختار آخر لقطة':'ارفع سكرين شوت المحادثة'}</b><span class="sub">${matchMedia('(pointer:fine)').matches?'دوس هنا واختار الصورة — أو الصقها Ctrl+V':'في الشات صوّر الشاشة (زرار الباور + خفض الصوت)، وارجع دوس هنا — آخر لقطة بتظهر أول صورة'} · إجباري</span></label>
   <img id="lPrev" class="shot hide" alt="معاينة الإثبات">
   <label class="f">تقرير المحادثة (إجباري) — العميل قال إيه وإنت رديت بإيه<textarea id="lNote" rows="4" placeholder="مثال: سأل عن مسك سلك وهل فيه حجم أكبر، قلتله متوفر 100مل بـ 96 ريال، قال هيطلب آخر الشهر بعد الراتب."></textarea></label>
   <label class="f">المنتجات اللي سأل عنها أو مهتم بيها<input id="lInt" placeholder="مثال: مسك سلك، بخور"></label>
