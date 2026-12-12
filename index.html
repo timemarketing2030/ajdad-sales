@@ -996,20 +996,21 @@ async function callOnlySat(p,o,b){if(!(await isNoWa(p)))return false;const fref=
   b.set(fref,{p,n:o.n||'',c:o.c||'',rep:'',order:String(o.ref),value:+o.total||0,orderAt:o.date,prod:(o.items||[])[0]||'',due:satDue(o),type:'sat',status:'call',tries:0,src:'order'});return true}
 /* the one place sales are counted: each order once, only confirmed ones
    1) order number the rep typed and Salla confirmed  2) abandoned cart the rep talked to, bought after within the window  3) follow-up the system or admin confirmed */
+function dStr(d){if(!d)return '';if(typeof d==='string')return d.slice(0,10);if(d.toDate)d=d.toDate();if(typeof d.seconds==='number')d=new Date(d.seconds*1000);if(d instanceof Date||typeof d==='number'){const t=new Date(+d+3*36e5);return t.toISOString().slice(0,10)}return String(d).slice(0,10)}
 async function salesFor(em,from,to){to=to||ymd();const g=async q=>{try{return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return []}};
-  const inR=d=>{d=(d||'').slice(0,10);return d>=from&&d<=to};
+  const inR=d=>{d=dStr(d);return d>=from&&d<=to};
   const [C,K,L]=await Promise.all([g(query(collection(db,'contacts'),where('rep','==',em),where('st','==','sold'))),g(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','won'))),g(query(collection(db,'leads'),where('rep','==',em),where('status','==','won')))]);
   const M=new Map();
-  C.filter(x=>x.verified&&x.order&&inR(x.day)).forEach(x=>M.set(String(x.order),{order:String(x.order),n:x.n||'',value:+x.value||0,day:x.day,how:x.cart?'🛒 سلة — كتبت رقم الطلب':x.fromSat?'⭐ طلب تاني من الرضا':'✍️ كتبت رقم الطلب'}));
-  K.filter(k=>k.wonCheck==='rep'&&k.wonBy===em&&inR(k.wonAt)).forEach(k=>{if(!M.has(String(k.wonOrder)))M.set(String(k.wonOrder),{order:String(k.wonOrder),n:k.n||'',value:+k.wonValue||0,day:(k.wonAt||'').slice(0,10),how:'🛒 سلة كلّمتها واشترى بعدها'})});
-  L.filter(l=>l.order&&inR(l.wonAt||l.verifiedAt||l.orderDate)).forEach(l=>{if(!M.has(String(l.order)))M.set(String(l.order),{order:String(l.order),n:l.n||'',value:+l.value||0,day:(l.wonAt||l.verifiedAt||l.orderDate||'').slice(0,10),how:l.src==='admin'?'🛠 اتحسبت من الإدارة':'🔁 متابعة — السيستم لقى الطلب'})});
+  C.filter(x=>x.verified&&x.order&&inR(x.day)).forEach(x=>M.set(String(x.order),{order:String(x.order),n:x.n||'',value:+x.value||0,day:dStr(x.day),how:x.cart?'🛒 سلة — كتبت رقم الطلب':x.fromSat?'⭐ طلب تاني من الرضا':'✍️ كتبت رقم الطلب'}));
+  K.filter(k=>k.wonCheck==='rep'&&k.wonBy===em&&inR(k.wonAt)).forEach(k=>{if(!M.has(String(k.wonOrder)))M.set(String(k.wonOrder),{order:String(k.wonOrder),n:k.n||'',value:+k.wonValue||0,day:dStr(k.wonAt),how:'🛒 سلة كلّمتها واشترى بعدها'})});
+  L.filter(l=>l.order&&inR(l.wonAt||l.verifiedAt||l.orderDate)).forEach(l=>{if(!M.has(String(l.order)))M.set(String(l.order),{order:String(l.order),n:l.n||'',value:+l.value||0,day:dStr(l.wonAt||l.verifiedAt||l.orderDate),how:l.src==='admin'?'🛠 اتحسبت من الإدارة':'🔁 متابعة — السيستم لقى الطلب'})});
   const list=[...M.values()].sort((a,b)=>b.day.localeCompare(a.day));return {list,count:list.length,value:Math.round(list.reduce((a,x)=>a+x.value,0))}}
 window.__salesFor=salesFor;
 /* weekly summary for the owner (admin only, read-only) */
 window.__weekReport=async(days=7)=>{if(role!=='admin'&&role!=='viewer')throw new Error('admin only');
   const from=addDays(-(days-1)),to=ymd(),reps=Object.entries(team.reps||{});const g=async q=>{try{return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return []}};
   const [C,K,Ld,Fu]=await Promise.all([g(query(collection(db,'contacts'),where('day','>=',from))),g(query(collection(db,'carts'),where('outcome','==','won'))),g(query(collection(db,'leads'),where('status','==','won'))),g(query(collection(db,'followups'),where('status','==','done')))]);
-  const inR=d=>(d||'').slice(0,10)>=from&&(d||'').slice(0,10)<=to;const kw=K.filter(k=>inR(k.wonAt));
+  const inR=d=>dStr(d)>=from&&dStr(d)<=to;const kw=K.filter(k=>inR(k.wonAt));
   const SFm=Object.fromEntries(await Promise.all(reps.map(async([e])=>[e,await salesFor(e,from,to)])));
   const out=reps.map(([e,n])=>{const c=C.filter(x=>x.rep===e),sold=c.filter(x=>x.st==='sold'),cw=kw.filter(k=>k.wonCheck==='rep'&&k.wonBy===e),lw=Ld.filter(l=>l.rep===e&&inR(l.wonAt||l.verifiedAt||l.lastAt)),sat=Fu.filter(f=>f.rep===e&&inR(f.doneAt)&&f.rating);
     const SF=SFm[e],ords={size:SF.count},val=SF.value;
