@@ -111,7 +111,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,fetchSignInMethodsForEmail} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,doc,getDoc,setDoc,updateDoc,addDoc,collection,query,where,orderBy,limit,getDocs,getCountFromServer,writeBatch,serverTimestamp,Timestamp,onSnapshot,increment} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,doc,getDoc,setDoc,updateDoc,addDoc,collection,query,where,orderBy,limit,getDocs,getCountFromServer,writeBatch,serverTimestamp,Timestamp,onSnapshot,increment,deleteDoc} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
 
 const firebaseConfig = {apiKey:"AIzaSyDpEz0dfxRKBYGbPKUKIQUPDqaJZzg2P50",authDomain:"ajdad-sales.firebaseapp.com",projectId:"ajdad-sales",storageBucket:"ajdad-sales.firebasestorage.app",messagingSenderId:"176114274142",appId:"1:176114274142:web:bdc38922cb08f0a01ec9cf"};
 const fb=initializeApp(firebaseConfig);
@@ -780,6 +780,25 @@ function drawTeam(){const el=$('aTeam');if(!el)return;
     if(!Object.keys(reps).some(e=>scope[e].includes('carts')))return $('tMsg').textContent='لازم يبقى فيه حد واحد على الأقل شغال سيلز (السلات).';
     if(!Object.keys(reps).some(e=>scope[e].includes('sat')))return $('tMsg').textContent='لازم يبقى فيه حد واحد على الأقل شغال خدمة عملاء (الرضا).';
     $('tSave').disabled=true;try{await updateDoc(doc(db,'config','team'),{admins,reps,viewers,scope,names});team={...team,admins,reps,viewers,scope,names};toast('اتحفظ الفريق ✓');viewAdmin()}catch(e){$('tSave').disabled=false;$('tMsg').textContent='ما اتحفظش: '+(e.code||e.message)}}}
+/* admin: credit an order number to a rep — the next sync pulls the order's data from Salla and records it */
+async function drawAssign(){const el=$('aAsg');if(!el)return;const reps=repsWith('cust').concat(repsWith('carts'),repsWith('sat')).filter((x,i,a)=>a.indexOf(x)===i);const R=reps.length?reps:Object.keys(team.reps||{});
+  let L=[];try{L=(await getDocs(query(collection(db,'leads'),where('src','==','admin')))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){}
+  const pend=L.filter(l=>l.status==='pending'),done=L.filter(l=>l.status==='won').sort((a,b)=>String(b.lastAt||'').localeCompare(String(a.lastAt||''))).slice(0,5);
+  el.innerHTML=`<div class="nm">➕ سجّل طلب لموظف</div><div class="sub">اكتب رقم الطلب واختار الموظف. السيستم بيجيب بيانات الطلب من سلة في المزامنة الجاية ويسجّله بيعة باسمه، ورضا العميل بيروح له بعد التوصيل.</div>
+  <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><input id="asOrd" inputmode="numeric" dir="ltr" placeholder="رقم الطلب" style="flex:1;min-width:130px"><select id="asRep" style="flex:1;min-width:130px">${R.map(e=>`<option value="${esc(e)}">${esc(repName(e))}</option>`).join('')}</select><button class="btn p" id="asGo" type="button">سجّل</button></div>
+  <input id="asNote" placeholder="ملاحظة (اختياري)" style="margin-top:8px;width:100%">
+  ${pend.length?`<div class="sub" style="margin-top:10px"><b>⏳ مستني بيانات سلة (${pend.length})</b>${pend.map(l=>`<div class="row" style="margin-top:4px"><span style="flex:1">#${esc(l.order)} → ${esc(l.repName||repName(l.rep))}${l.note?' — '+esc(l.note):''}</span><button class="btn" type="button" data-asx="${esc(l.id)}">إلغاء</button></div>`).join('')}</div>`:''}
+  ${done.length?`<div class="sub" style="margin-top:10px"><b>✓ آخر اللي اتسجل</b>${done.map(l=>`<div>#${esc(l.order)} ${esc(l.n||'')} — ${fmt(l.value||0)} ر.س → ${esc(l.repName||repName(l.rep))}</div>`).join('')}</div>`:''}`;
+  $('asGo').onclick=async()=>{const o=($('asOrd').value||'').replace(/\D/g,''),rep=$('asRep').value;if(o.length<6){toast('اكتب رقم طلب صحيح');return}
+    try{const ex=await getDocs(query(collection(db,'leads'),where('order','==',o)));const w=ex.docs.map(d=>d.data()).find(l=>l.status==='won'&&l.verified);
+      if(w&&w.rep===rep){toast('الطلب ده متسجل لـ'+repName(rep)+' أصلاً');return}
+      if(w&&!confirm(`الطلب ده متسجل لـ${repName(w.rep)}. تنقله لـ${repName(rep)}؟`))return;
+      const b=writeBatch(db);if(w)ex.docs.filter(d=>d.data().status==='won').forEach(d=>b.update(d.ref,{status:'moved',verified:false,check:'moved',lastNote:'اتنقل لـ'+repName(rep)+' (قرار الإدارة)'}));
+      b.set(doc(db,'leads','adm_'+o),{order:o,rep,repName:repName(rep),src:'admin',status:'pending',check:'pending',verified:false,note:($('asNote').value||'').slice(0,200),by:me.email,lastAt:new Date().toISOString(),touches:0});
+      await b.commit();toast('اتسجل ✓ — هيتكمّل مع المزامنة الجاية');drawAssign()}catch(e){toast('ما اتحفظش: '+(e.code||e.message))}};
+  el.querySelectorAll('[data-asx]').forEach(x=>x.onclick=async()=>{try{await deleteDoc(doc(db,'leads',x.dataset.asx));drawAssign()}catch(e){toast(e.code||e.message)}})}
+/* for the sync: order numbers the admin assigned that still need Salla data */
+window.__pendingAdminOrders=async()=>{if(role!=='admin')throw new Error('admin only');return (await getDocs(query(collection(db,'leads'),where('src','==','admin'),where('status','==','pending')))).docs.map(d=>d.data().order)};
 async function drawCallOnly(){const el=$('aCall');if(!el)return;
   let F=[],K=[],O={};const g=async q=>{try{return (await getDocs(q)).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return []}};
   [F,K]=await Promise.all([g(query(collection(db,'contacts'),where('st','==','nowa'))),g(query(collection(db,'carts'),where('st','==','nowa')))]);
@@ -799,6 +818,7 @@ async function viewAdmin(){
   const reps=Object.entries(team.reps||{}),today=ymd();
   $('app').innerHTML=`<div class="card"><div class="nm">النهارده ${today}</div><div id="aToday" class="sub">جاري التحميل…</div></div>${Object.keys(team.viewers||{}).length?`<div class="card"><div class="nm">لوحة المتابعة</div><div class="sub">شوف اللي بيشوفه بالظبط — قراية بس من غير أي تعديل.</div>${Object.entries(team.viewers||{}).map(([e,n])=>`<div class="row" style="margin-top:8px"><b style="flex:1">${esc(n)}</b><button class="btn p" type="button" data-asv="${esc(e)}">افتح لوحته</button></div>`).join('')}</div>`:''}
   <div class="card" id="aTeam"></div>
+  <div class="card" id="aAsg"></div>
   <div id="aCall"></div>
   <div class="card"><div class="row"><button class="btn p" id="aRep" type="button">تقرير الفريق</button></div></div>
   <details class="card"><summary class="nm">الفريق والإعدادات</summary>
@@ -812,7 +832,7 @@ async function viewAdmin(){
   <details class="card"><summary class="nm">استيراد العملاء وتوزيعهم</summary>
     <p class="sub">ارفع ملف customers.json اللي جاي من داشبورد العملاء. العملاء الموجودين قبل كده مش هيتغير توزيعهم ولا حالتهم — بيتحدّث بياناتهم بس، والجداد بيتوزعوا بالتساوي على الفريق بالأهمية.</p>
     <input id="aFile" type="file" accept=".json,application/json"><button class="btn g" id="aImp" type="button" style="margin-top:8px">استيراد وتوزيع</button><p class="sub" id="aMsg"></p></details>`;
-  drawTeam();drawCallOnly();$('aRep').onclick=()=>{tab='admin-report';viewReport(true)};
+  drawTeam();drawAssign();drawCallOnly();$('aRep').onclick=()=>{tab='admin-report';viewReport(true)};
   $('aSave').onclick=async()=>{
     const admins=team.admins||[],rp=team.reps||{};
     const tg={};$('aTgt').value.split('\n').forEach(l=>{const a=l.split(',').map(x=>x.trim());if(a[0]&&a[0].includes('@'))tg[a[0].toLowerCase()]={contacts:+a[1]||0,orders:+a[2]||0,revenue:+a[3]||0}});
@@ -1159,7 +1179,12 @@ window.__upsertOrders=async(list)=>{
       for(const d of byOrd.docs){const x=d.data();if(x.check&&x.check!=='pending'&&x.value){if(x.verified&&!seller){seller=x.rep;sVia=x.cart?'cart':x.fromSat?'sat':'cust'}continue}
         let r=judge(x.rep,x.p);if(r==='ok'&&[...claimedBy].some(e=>e!==x.rep))r='claimed';if(r==='ok')claimedBy.add(x.rep);
         b.update(d.ref,{verified:r==='ok',check:r,checkedAt:new Date().toISOString(),value:val_,items:items_,orderAt:o.at||o.date});n++;if(r==='ok'){ver++;if(!seller){seller=x.rep;sVia=x.cart?'cart':x.fromSat?'sat':'cust'}}}
-      for(const d of leadsOrd.docs){const l=d.data();if(l.check&&l.check!=='pending'&&l.value){if(l.verified&&!seller){seller=l.rep;sVia='cust'}continue}
+      for(const d of leadsOrd.docs){const l=d.data();if(l.src==='admin'&&l.status==='pending'){
+          b.update(d.ref,{status:'won',verified:true,check:'ok',p:o.p,n:o.n||'',c:o.c||'',value:val_,items:items_,orderDate:o.date,wonAt:o.at||o.date,from:o.date,until:o.date,lastSt:'sold',lastNote:'البيعة اتحسبت لـ'+(l.repName||'')+' (قرار الإدارة)',lastAt:new Date().toISOString()});n++;seller=l.rep;sVia='cust';claimedBy.add(l.rep);
+          try{for(const id of ['o'+ref_,'r'+ref_]){const fd=await getDoc(doc(db,'followups',id));if(fd.exists()&&['open','wait'].includes(fd.data().status)){b.update(fd.ref,{rep:l.rep,soldBy:l.rep,via:fd.data().via||'cust'});n++}}}catch(e){}
+          continue}
+        if(l.status==='moved')continue;
+        if(l.check&&l.check!=='pending'&&l.value){if(l.verified&&!seller){seller=l.rep;sVia='cust'}continue}
         let r=judge(l.rep,l.p);if(r==='ok'&&[...claimedBy].some(e=>e!==l.rep))r='claimed';if(r==='ok')claimedBy.add(l.rep);
         b.update(d.ref,{verified:r==='ok',check:r,verifiedAt:new Date().toISOString(),value:val_,items:items_,orderDate:o.date});n++;if(r==='ok'&&!seller){seller=l.rep;sVia='cust'}}
       /* nobody typed this order: credit the rep whose follow-up window covers it (talked before the order, within the window) */
