@@ -406,7 +406,7 @@ async function loadPlan(){
   let busy=0;try{const [cs,fs]=await Promise.all([getDocs(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open'))),getDocs(query(collection(db,'followups'),where('rep','==',em)))]);
     busy=cs.docs.filter(d=>{const k=d.data();return !k.st||k.st==='new'||(k.next&&k.next<=today)}).length+Math.min(satCap(),fs.docs.filter(d=>{const f=d.data();return f.status==='open'&&f.due<=today}).length)}catch(e){}
   /* carts and satisfaction calls come first: they take seats from today's new customers */
-  let fresh=[];const need=Math.max(0,quota-dueIds.length-busy);
+  let fresh=[];const need=Math.max(0,Math.max(5,quota-busy)-dueIds.length); /* at least 5 new customers a day, even on a busy day */
   const cool=addDays(-7),recent=d=>(d.cartAt&&d.cartAt>=cool)||(d.lc&&d.lc>=cool);
   if(need){const f=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('st','==','new'),orderBy('prio'),limit(need*8+40)));
     /* buyers from the last 12 months first (they remember the store), older ones later */
