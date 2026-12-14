@@ -436,7 +436,15 @@ async function loadPlan(forEm){
   await setDoc(doc(db,'plans',id),plan_);plan_.id=id;if(!forEm)plan=plan_;return plan_
 }
 /* admin: build today's plan for every sales rep, so the day is ready before they open the app */
-window.__buildPlans=async()=>{if(role!=='admin')throw new Error('admin only');const out={};for(const e of Object.keys(team.reps||{})){if(!can(e,'cust'))continue;try{const p=await loadPlan(e);out[e]=(p.ids||[]).length}catch(x){out[e]='err '+(x.code||x.message)}}return out};
+/* rule: overdue satisfaction is split evenly between customer-service reps; a rep keeps the customers they sold to */
+window.__balanceSat=async()=>{if(role!=='admin')throw new Error('admin only');const today=ymd(),R=repsWith('sat').length?repsWith('sat'):Object.keys(team.reps||{});if(R.length<2)return 0;
+  const all=(await getDocs(query(collection(db,'followups'),where('status','==','open')))).docs.filter(d=>{const f=d.data();return f.due<=today&&R.includes(f.rep)});
+  const by={};R.forEach(r=>by[r]=[]);all.forEach(d=>by[d.data().rep].push(d));let moved=0;const b=writeBatch(db);
+  for(let i=0;i<50;i++){const s=R.slice().sort((a,c)=>by[c].length-by[a].length),hi=s[0],lo=s[s.length-1];if(by[hi].length-by[lo].length<=1)break;
+    const k=by[hi].filter(d=>d.data().soldBy!==hi).sort((a,c)=>String(c.data().due).localeCompare(String(a.data().due)))[0];if(!k)break;
+    by[hi]=by[hi].filter(d=>d!==k);by[lo].push(k);b.update(k.ref,{rep:lo,movedFrom:hi,movedAt:new Date().toISOString(),movedNote:'توزيع الرضا بالتساوي (تلقائي)'});moved++}
+  if(moved)await b.commit();return moved};
+window.__buildPlans=async()=>{if(role!=='admin')throw new Error('admin only');const out={};try{out.satMoved=await window.__balanceSat()}catch(x){}for(const e of Object.keys(team.reps||{})){if(!can(e,'cust'))continue;try{const p=await loadPlan(e);out[e]=(p.ids||[]).length}catch(x){out[e]='err '+(x.code||x.message)}}return out};
 async function viewToday(){
   $('app').innerHTML='<div class="center">بنجهز عملاء اليوم…</div>';
   try{await loadPlan()}catch(e){$('app').innerHTML=`<div class="card">ما قدرنا نجهز القائمة (${esc(e.code||e.message)}).</div>`;return}
@@ -796,6 +804,15 @@ function drawTeam(){const el=$('aTeam');if(!el)return;
     if(!Object.keys(reps).some(e=>scope[e].includes('sat')))return $('tMsg').textContent='لازم يبقى فيه حد واحد على الأقل شغال خدمة عملاء (الرضا).';
     $('tSave').disabled=true;try{await updateDoc(doc(db,'config','team'),{admins,reps,viewers,scope,names});team={...team,admins,reps,viewers,scope,names};toast('اتحفظ الفريق ✓');viewAdmin()}catch(e){$('tSave').disabled=false;$('tMsg').textContent='ما اتحفظش: '+(e.code||e.message)}}}
 /* admin: credit an order number to a rep — the next sync pulls the order's data from Salla and records it */
+function drawRules(){const el=$('aRules');if(!el)return;const L=[
+ ['👥 العملاء القدام',`${+team.quota||30} عميل في اليوم لكل موظف سيلز — ثابتين، السلات والرضا بييجوا زيادة. الترتيب: المتأجل من امبارح ← اللي ميعاد متابعته جه ← الجداد (اللي اشترى في آخر سنة الأول). خطة اليوم بتتجهز لكل الموظفين أول ما الإدارة تفتح اللوحة.`],
+ ['🛒 السلات المتروكة',`من ${cartMin()} ر.س وطالع بس، بتتوزع على موظفين السيلز حسب الحمل. السلة بتتحسب للموظف لو كلّم العميل قبل الطلب وخلال ${leadWin()*24} ساعة، غير كده «اشترى لوحده».`],
+ ['⭐ رضا العملاء',`بعد وصول الطلب بس. بيروح للموظف اللي باع، وغير كده للي عنده أقل. حد يومي ${satCap()} لكل موظف. المتأخر بيتوزع بالتساوي بين الموظفين تلقائي (اللي باعه الموظف بيفضل معاه). اللي يعدّي عليه ${satExpire()} أيام بيتقفل.`],
+ ['🔁 المتابعات',`أي عميل اتكلّم بيفضل في متابعات الموظف ${leadWin()} أيام، ولو اشترى خلالها البيعة له.`],
+ ['💰 البيعة',`بتتحسب مرة واحدة: رقم طلب كتبه الموظف واتأكد، أو سلة كلّمها واشترى بعدها، أو متابعة السيستم لقى طلبها، أو طلب الإدارة سجّلته باسمه.`],
+ ['📵 مفيش واتساب','الرقم بيروح لقايمة «اتصال فقط» عند الإدارة ومابيرجعش للفريق.'],
+ ['🔔 الإشعارات','سلة جديدة، رضا جديد، وتنبيه الإدارة — لكل موظف فعّل الإشعارات.']];
+ el.innerHTML=`<summary class="nm">📜 قواعد النظام (ثابتة لكل الموظفين)</summary><div class="sub" style="margin-top:6px">بتتطبق على أي حد واخد الدور، مش بالاسم. الأرقام بتتغير من «الفريق والإعدادات».</div>${L.map(([t,d])=>`<div style="margin-top:8px"><b>${t}</b><div class="sub">${d}</div></div>`).join('')}`}
 async function drawAssign(){const el=$('aAsg');if(!el)return;const reps=repsWith('cust').concat(repsWith('carts'),repsWith('sat')).filter((x,i,a)=>a.indexOf(x)===i);const R=reps.length?reps:Object.keys(team.reps||{});
   let L=[];try{L=(await getDocs(query(collection(db,'leads'),where('src','==','admin')))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){}
   const pend=L.filter(l=>l.status==='pending'),done=L.filter(l=>l.status==='won').sort((a,b)=>String(b.lastAt||'').localeCompare(String(a.lastAt||''))).slice(0,5);
@@ -834,6 +851,7 @@ async function viewAdmin(){
   $('app').innerHTML=`<div class="card"><div class="nm">النهارده ${today}</div><div id="aToday" class="sub">جاري التحميل…</div></div>${Object.keys(team.viewers||{}).length?`<div class="card"><div class="nm">لوحة المتابعة</div><div class="sub">شوف اللي بيشوفه بالظبط — قراية بس من غير أي تعديل.</div>${Object.entries(team.viewers||{}).map(([e,n])=>`<div class="row" style="margin-top:8px"><b style="flex:1">${esc(n)}</b><button class="btn p" type="button" data-asv="${esc(e)}">افتح لوحته</button></div>`).join('')}</div>`:''}
   <div class="card" id="aTeam"></div>
   <div class="card" id="aAsg"></div>
+  <details class="card" id="aRules"></details>
   <div id="aCall"></div>
   <div class="card"><div class="row"><button class="btn p" id="aRep" type="button">تقرير الفريق</button></div></div>
   <details class="card"><summary class="nm">الفريق والإعدادات</summary>
@@ -847,7 +865,7 @@ async function viewAdmin(){
   <details class="card"><summary class="nm">استيراد العملاء وتوزيعهم</summary>
     <p class="sub">ارفع ملف customers.json اللي جاي من داشبورد العملاء. العملاء الموجودين قبل كده مش هيتغير توزيعهم ولا حالتهم — بيتحدّث بياناتهم بس، والجداد بيتوزعوا بالتساوي على الفريق بالأهمية.</p>
     <input id="aFile" type="file" accept=".json,application/json"><button class="btn g" id="aImp" type="button" style="margin-top:8px">استيراد وتوزيع</button><p class="sub" id="aMsg"></p></details>`;
-  drawTeam();drawAssign();drawCallOnly();window.__buildPlans().catch(()=>{});$('aRep').onclick=()=>{tab='admin-report';viewReport(true)};
+  drawTeam();drawAssign();drawRules();drawCallOnly();window.__buildPlans().catch(()=>{});$('aRep').onclick=()=>{tab='admin-report';viewReport(true)};
   $('aSave').onclick=async()=>{
     const admins=team.admins||[],rp=team.reps||{};
     const tg={};$('aTgt').value.split('\n').forEach(l=>{const a=l.split(',').map(x=>x.trim());if(a[0]&&a[0].includes('@'))tg[a[0].toLowerCase()]={contacts:+a[1]||0,orders:+a[2]||0,revenue:+a[3]||0}});
@@ -1175,6 +1193,7 @@ window.__upsertOrders=async(list)=>{
   if(role!=='admin')throw new Error('admin only');
   const reps=Object.keys(team.reps||{});const load={};reps.forEach(r=>load[r]=0);
   const custReps=repsWith('cust').length?repsWith('cust'):reps,satReps=repsWith('sat').length?repsWith('sat'):reps;const satLoad={};satReps.forEach(r=>satLoad[r]=0);
+  try{(await getDocs(query(collection(db,'followups'),where('status','in',['open','wait'])))).docs.forEach(d=>{const r=d.data().rep;if(r in satLoad)satLoad[r]++})}catch(e){}
   const pickSat=e=>{if(e&&satReps.includes(e))return e;const r=satReps.slice().sort((a,b2)=>satLoad[a]-satLoad[b2])[0];satLoad[r]++;return r};
   let b=writeBatch(db),n=0,upd=0,created=0,fu=0;const flush=async()=>{if(n){await b.commit();b=writeBatch(db);n=0}};
   let won=0,ver=0;
