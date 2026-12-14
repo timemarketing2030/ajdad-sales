@@ -157,7 +157,7 @@ onAuthStateChanged(auth,async u=>{
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
 function bootstrap(){
   $('app').innerHTML=`<div class="card"><div class="nm">أول تشغيل</div><p>مفيش فريق متسجل لسه. لو انت صاحب التطبيق، دوس تحت وهتبقى انت المدير (${esc(me.email)}).</p><button class="btn p" id="bs" type="button">أنا المدير — ابدأ</button></div>`;
-  $('bs').onclick=async()=>{try{await setDoc(doc(db,'config','team'),{admins:[me.email.toLowerCase()],reps:{'aibrehim04@gmail.com':'أحمد سلام','rehabelsaidrehabe2021@gmail.com':'رحاب'},adminNames:{[me.email.toLowerCase()]:'إسلام'},quota:30,tpl:DEF_TPL});location.reload()}catch(e){toast('مش مسموح: '+e.code)}};
+  $('bs').onclick=async()=>{try{await setDoc(doc(db,'config','team'),{admins:[me.email.toLowerCase()],reps:{},adminNames:{[me.email.toLowerCase()]:'إسلام'},quota:30,tpl:DEF_TPL});location.reload()}catch(e){toast('مش مسموح: '+e.code)}};
 }
 const myName=()=>{const em=me.email.toLowerCase();return (team.reps||{})[em]||(team.viewers||{})[em]||(team.adminNames||{})[em]||me.displayName||em};
 const repName=em=>(team.reps||{})[em]||(team.adminNames||{})[em]||em;
@@ -826,7 +826,7 @@ async function viewAdmin(){
     <label class="f">التارجت الشهري — كل سطر: الإيميل، عدد التواصل، عدد الطلبات، المبيعات ر.س<textarea id="aTgt" rows="2" dir="ltr">${esc(Object.entries(team.targets||{}).map(([e,t])=>[e,t.contacts,t.orders,t.revenue].join(', ')).join('\n'))}</textarea></label>
     <label class="f">عدد العملاء لكل موظف في اليوم<input id="aQ" type="number" min="5" max="200" value="${+team.quota||30}"></label>
     <div class="row"><label class="f" style="flex:1">آخر الدوام (ديدلاين مهام اليوم)<input id="aEnd" type="time" value="${esc(team.shiftEnd||'17:00')}"></label><label class="f" style="flex:1">السلة المتروكة لازم يتكلم فيها خلال (ساعات)<input id="aSla" type="number" min="1" max="48" value="${+team.cartSla||2}"></label></div>
-    <label class="f">تنبيه للفريق — بيظهر لأحمد ورحاب أول ما يفتحوا ولازم يدوسوا «فهمت». كل سطر نقطة. سيبه فاضي لو مش عايز تنبيه<textarea id="aNotice" rows="7">${esc((team.notice&&team.notice.text)||'')}</textarea></label>
+    <label class="f">تنبيه للفريق — بيظهر لكل الموظفين أول ما يفتحوا ولازم يدوسوا «فهمت». كل سطر نقطة. سيبه فاضي لو مش عايز تنبيه<textarea id="aNotice" rows="7">${esc((team.notice&&team.notice.text)||'')}</textarea></label>
     <label class="f">رسايل الواتساب — كل رسالة فقرة، أول سطر اسمها. {الاسم} {المنتج} {الموظف}<textarea id="aTpl" rows="8">${esc((team.tpl||DEF_TPL).map(t=>t.n+'\n'+t.t).join('\n\n'))}</textarea></label>
     <button class="btn p" id="aSave" type="button" style="margin-top:10px">حفظ</button></details>
   <details class="card"><summary class="nm">استيراد العملاء وتوزيعهم</summary>
