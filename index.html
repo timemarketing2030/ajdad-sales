@@ -408,12 +408,12 @@ const scopeOf=em=>{const s=(team.scope||{})[em];return Array.isArray(s)&&s.lengt
 const can=(em,k)=>scopeOf(em).includes(k);
 const repsWith=k=>Object.keys(team.reps||{}).filter(e=>can(e,k));
 function roleOf(e){if((team.admins||[]).includes(e))return 'admin';if((team.viewers||{})[e])return 'owner';if((team.reps||{})[e]){const s=scopeOf(e);return s.length===1&&s[0]==='sat'?'service':s.includes('sat')?'both':'sales'}return ''}
-async function loadPlan(){
-  const em=viewAs||me.email.toLowerCase(),today=ymd();
+async function loadPlan(forEm){
+  const pv=forEm?'':viewAs,em=forEm||viewAs||me.email.toLowerCase(),today=ymd();let plan_;
   const q=await getDocs(query(collection(db,'plans'),where('rep','==',em),where('date','==',today)));
-  if(!q.empty&&q.docs[0].data().byRep){plan={id:q.docs[0].id,...q.docs[0].data()};return}
+  if(!q.empty&&q.docs[0].data().byRep){plan_={id:q.docs[0].id,...q.docs[0].data()};if(!forEm)plan=plan_;return plan_}
   const quota=can(em,'cust')?(+team.quota||30):0;
-  if(!quota){plan={rep:em,date:today,ids:[],done:[],queue:[],byRep:true};return}
+  if(!quota){plan_={rep:em,date:today,ids:[],done:[],queue:[],byRep:true};if(!forEm)plan=plan_;return plan_}
   const due=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('next','<=',today),orderBy('next'),limit(quota*2)));
   const dueIds=due.docs.filter(d=>d.data().next&&!['sold','notint','wrong','dnc','nowa'].includes(d.data().st)).map(d=>d.id);
   let busy=0;try{const [cs,fs]=await Promise.all([getDocs(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open'))),getDocs(query(collection(db,'followups'),where('rep','==',em)))]);
@@ -431,10 +431,12 @@ async function loadPlan(){
   fresh=fresh.filter(x=>!lateIds.includes(x)).slice(0,Math.max(0,need-lateIds.length));
   /* the day never goes over the quota: whatever doesn't fit waits in a queue and comes first tomorrow */
   const all=[...lateIds,...dueIds,...fresh],cap=quota,ids=all.slice(0,cap),queue=all.slice(cap);
-  const id=`${em}__${today}`;plan={rep:em,date:today,ids,queue,due:dueIds.filter(x=>ids.includes(x)),late:lateIds.filter(x=>ids.includes(x)),lateFrom,done:[],byRep:!viewAs};
-  if(viewAs){plan.id=null;plan.preview=true;return}
-  await setDoc(doc(db,'plans',id),plan);plan.id=id;
+  const id=`${em}__${today}`;plan_={rep:em,date:today,ids,queue,due:dueIds.filter(x=>ids.includes(x)),late:lateIds.filter(x=>ids.includes(x)),lateFrom,done:[],byRep:!pv};
+  if(pv){plan_.id=null;plan_.preview=true;if(!forEm)plan=plan_;return plan_}
+  await setDoc(doc(db,'plans',id),plan_);plan_.id=id;if(!forEm)plan=plan_;return plan_
 }
+/* admin: build today's plan for every sales rep, so the day is ready before they open the app */
+window.__buildPlans=async()=>{if(role!=='admin')throw new Error('admin only');const out={};for(const e of Object.keys(team.reps||{})){if(!can(e,'cust'))continue;try{const p=await loadPlan(e);out[e]=(p.ids||[]).length}catch(x){out[e]='err '+(x.code||x.message)}}return out};
 async function viewToday(){
   $('app').innerHTML='<div class="center">بنجهز عملاء اليوم…</div>';
   try{await loadPlan()}catch(e){$('app').innerHTML=`<div class="card">ما قدرنا نجهز القائمة (${esc(e.code||e.message)}).</div>`;return}
@@ -845,7 +847,7 @@ async function viewAdmin(){
   <details class="card"><summary class="nm">استيراد العملاء وتوزيعهم</summary>
     <p class="sub">ارفع ملف customers.json اللي جاي من داشبورد العملاء. العملاء الموجودين قبل كده مش هيتغير توزيعهم ولا حالتهم — بيتحدّث بياناتهم بس، والجداد بيتوزعوا بالتساوي على الفريق بالأهمية.</p>
     <input id="aFile" type="file" accept=".json,application/json"><button class="btn g" id="aImp" type="button" style="margin-top:8px">استيراد وتوزيع</button><p class="sub" id="aMsg"></p></details>`;
-  drawTeam();drawAssign();drawCallOnly();$('aRep').onclick=()=>{tab='admin-report';viewReport(true)};
+  drawTeam();drawAssign();drawCallOnly();window.__buildPlans().catch(()=>{});$('aRep').onclick=()=>{tab='admin-report';viewReport(true)};
   $('aSave').onclick=async()=>{
     const admins=team.admins||[],rp=team.reps||{};
     const tg={};$('aTgt').value.split('\n').forEach(l=>{const a=l.split(',').map(x=>x.trim());if(a[0]&&a[0].includes('@'))tg[a[0].toLowerCase()]={contacts:+a[1]||0,orders:+a[2]||0,revenue:+a[3]||0}});
