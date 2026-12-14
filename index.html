@@ -406,7 +406,7 @@ async function loadPlan(){
   let busy=0;try{const [cs,fs]=await Promise.all([getDocs(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open'))),getDocs(query(collection(db,'followups'),where('rep','==',em)))]);
     busy=cs.docs.filter(d=>{const k=d.data();return !k.st||k.st==='new'||(k.next&&k.next<=today)}).length+Math.min(satCap(),fs.docs.filter(d=>{const f=d.data();return f.status==='open'&&f.due<=today}).length)}catch(e){}
   /* carts and satisfaction calls come first: they take seats from today's new customers */
-  let fresh=[];const need=Math.max(0,Math.max(5,quota-busy)-dueIds.length); /* at least 5 new customers a day, even on a busy day */
+  let fresh=[];const need=Math.max(0,quota-dueIds.length); /* old customers keep their full daily share; carts and satisfaction come on top */
   const cool=addDays(-7),recent=d=>(d.cartAt&&d.cartAt>=cool)||(d.lc&&d.lc>=cool);
   if(need){const f=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('st','==','new'),orderBy('prio'),limit(need*8+40)));
     /* buyers from the last 12 months first (they remember the store), older ones later */
@@ -417,7 +417,7 @@ async function loadPlan(){
   const lateIds=late.map(x=>x[0]),lateFrom=Object.fromEntries(late);
   fresh=fresh.filter(x=>!lateIds.includes(x)).slice(0,Math.max(0,need-lateIds.length));
   /* the day never goes over the quota: whatever doesn't fit waits in a queue and comes first tomorrow */
-  const all=[...lateIds,...dueIds,...fresh],cap=Math.max(5,quota-busy),ids=all.slice(0,cap),queue=all.slice(cap);
+  const all=[...lateIds,...dueIds,...fresh],cap=quota,ids=all.slice(0,cap),queue=all.slice(cap);
   const id=`${em}__${today}`;plan={rep:em,date:today,ids,queue,due:dueIds.filter(x=>ids.includes(x)),late:lateIds.filter(x=>ids.includes(x)),lateFrom,done:[],byRep:!viewAs};
   if(viewAs){plan.id=null;plan.preview=true;return}
   await setDoc(doc(db,'plans',id),plan);plan.id=id;
