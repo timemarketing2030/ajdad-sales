@@ -429,9 +429,9 @@ async function loadPlan(forEm){
   let fresh=[];const need=Math.max(0,quota-dueIds.length); /* old customers keep their full daily share; carts and satisfaction come on top */
   const cool=addDays(-7),recent=d=>(d.cartAt&&d.cartAt>=cool)||(d.lc&&d.lc>=cool);
   if(need){const f=await getDocs(query(collection(db,'customers'),where('rep','==',em),where('st','==','new'),orderBy('prio'),limit(need*8+40)));
-    /* buyers from the last 12 months first (they remember the store), older ones later */
-    const yr=addDays(-365),ok=f.docs.filter(d=>!recent(d.data()));
-    fresh=[...ok.filter(d=>(d.data().ls||'')>=yr),...ok.filter(d=>(d.data().ls||'')<yr)].map(d=>d.id).slice(0,need)}
+    /* the most important customers (by importance rank), and among them the oldest — longest since their last order — first */
+    const ok=f.docs.filter(d=>!recent(d.data()));
+    fresh=ok.sort((x,y)=>String(x.data().ls||'0').localeCompare(String(y.data().ls||'0'))).map(d=>d.id).slice(0,need)}
   let late=[];try{const ps=await getDocs(query(collection(db,'plans'),where('rep','==',em)));const prev=ps.docs.map(d=>d.data()).filter(x=>x.date<today&&x.byRep).sort((a,b)=>b.date.localeCompare(a.date))[0];
     if(prev){const dn=new Set(prev.done||[]);late=[...(prev.ids||[]),...(prev.queue||[])].filter(x=>!dn.has(x)&&!dueIds.includes(x));late=[...new Set(late)];late=late.map(x=>[x,(prev.lateFrom||{})[x]||prev.date]);}}catch(e){}
   /* drop carried-over customers that were already contacted since (from follow-ups, carts or satisfaction) */
@@ -814,7 +814,7 @@ function drawTeam(){const el=$('aTeam');if(!el)return;
     $('tSave').disabled=true;try{await updateDoc(doc(db,'config','team'),{admins,reps,viewers,scope,names});team={...team,admins,reps,viewers,scope,names};toast('اتحفظ الفريق ✓');viewAdmin()}catch(e){$('tSave').disabled=false;$('tMsg').textContent='ما اتحفظش: '+(e.code||e.message)}}}
 /* admin: credit an order number to a rep — the next sync pulls the order's data from Salla and records it */
 function drawRules(){const el=$('aRules');if(!el)return;const L=[
- ['👥 العملاء القدام',`${+team.quota||30} عميل في اليوم لكل موظف سيلز — ثابتين، السلات والرضا بييجوا زيادة. اللي اتكلم بيتابَع من «المتابعات» بس، ومايرجعش للقائمة غير بعد 3 شهور من آخر كلام. الترتيب: المتأجل من امبارح ← اللي عدّى عليه 3 شهور ← الجداد (اللي اشترى في آخر سنة الأول). خطة اليوم بتتجهز لكل الموظفين أول ما الإدارة تفتح اللوحة.`],
+ ['👥 العملاء القدام',`${+team.quota||30} عميل في اليوم لكل موظف سيلز — ثابتين، السلات والرضا بييجوا زيادة. اللي اتكلم بيتابَع من «المتابعات» بس، ومايرجعش للقائمة غير بعد 3 شهور من آخر كلام. الترتيب: المتأجل من امبارح ← اللي عدّى عليه 3 شهور (الأقدم الأول) ← الجداد: الأهم الأول، وجواهم الأقدم (أبعد آخر طلب) الأول. خطة اليوم بتتجهز لكل الموظفين أول ما الإدارة تفتح اللوحة.`],
  ['🛒 السلات المتروكة',`من ${cartMin()} ر.س وطالع بس، بتتوزع على موظفين السيلز حسب الحمل. السلة بتتحسب للموظف لو كلّم العميل قبل الطلب وخلال ${leadWin()*24} ساعة، غير كده «اشترى لوحده».`],
  ['⭐ رضا العملاء',`بعد وصول الطلب بس. بيروح للموظف اللي باع، وغير كده للي عنده أقل. حد يومي ${satCap()} لكل موظف. المتأخر بيتوزع بالتساوي بين الموظفين تلقائي (اللي باعه الموظف بيفضل معاه). اللي يعدّي عليه ${satExpire()} أيام بيتقفل.`],
  ['🔁 المتابعات',`أي عميل اتكلّم بيفضل في متابعات الموظف ${leadWin()} أيام، ولو اشترى خلالها البيعة له.`],
