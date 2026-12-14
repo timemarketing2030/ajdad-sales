@@ -152,7 +152,7 @@ onAuthStateChanged(auth,async u=>{
   role=(team.admins||[]).includes(em)?'admin':(team.reps||{})[em]?'rep':(team.viewers||{})[em]?'viewer':null;
   if(!role)return denied();
   $('who').textContent=`${myName()} · ${role==='admin'?'مدير':role==='viewer'?'متابعة':'مبيعات'}`;
-  startPace();startPend();showNotice();buildNav();go(role==='admin'?'admin':role==='viewer'?'watch':'today');
+  startPace();startPend();startAlerts();showNotice();buildNav();go(role==='admin'?'admin':role==='viewer'?'watch':'today');
 });
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
 function bootstrap(){
@@ -289,6 +289,19 @@ function showNotice(force){const n=team.notice;if(!n||!n.text||role==='admin'&&!
 /* until the team gets used to logging: every WhatsApp opened from the app is recorded as "sent",
    and a rep can't open a new customer while earlier sends are still unlogged */
 let pend=[],pendSub=null;const strict=()=>team&&team.strictLog!==false;
+/* phone/desktop notifications for reps: new carts, new satisfaction calls, admin notices (works while the app is open or in the background) */
+let alertSubs=null;
+function notify(title,body,tag){try{if(!('Notification'in window)||Notification.permission!=='granted')return;const o={body,icon:'icon-192.png',badge:'icon-192.png',tag,renotify:true,lang:'ar',dir:'rtl'};
+  if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification(title,o)).catch(()=>new Notification(title,o));else new Notification(title,o)}catch(e){}}
+function notifBar(){if(!('Notification'in window)||Notification.permission!=='default'||document.getElementById('nBar'))return;
+  const d=document.createElement('div');d.id='nBar';d.className='card noprint';d.style.borderColor='var(--gold)';d.innerHTML='<div class="row"><span style="flex:1">🔔 فعّل الإشعارات عشان يجيلك تنبيه أول ما تنزل لك سلة أو عميل رضا أو رسالة من الإدارة</span><button class="btn p" type="button" id="nOn">فعّل</button></div>';
+  $('app').before(d);$('nOn').onclick=async()=>{try{const p=await Notification.requestPermission();d.remove();if(p==='granted'){toast('الإشعارات اتفعّلت ✓');notify('أرض الأجداد','الإشعارات شغالة ✓','test')}else toast('الإشعارات اتقفلت — تقدر تفتحها من إعدادات المتصفح')}catch(e){d.remove()}}}
+function startAlerts(){if(alertSubs||role!=='rep'||viewAs)return;notifBar();const em=me.email.toLowerCase();alertSubs=[];let f1=true,f2=true,f3=true;
+  try{alertSubs.push(onSnapshot(query(collection(db,'carts'),where('rep','==',em),where('outcome','==','open')),s=>{if(f1){f1=false;return}
+    const a=s.docChanges().filter(c=>c.type==='added').map(c=>c.doc.data());if(a.length)notify(a.length>1?`🛒 ${a.length} سلات متروكة جديدة`:'🛒 سلة متروكة جديدة',a.slice(0,3).map(k=>`${k.n||''} — ${fmt(k.total||0)} ر.س`).join('\n'),'carts')},()=>{}))}catch(e){}
+  try{alertSubs.push(onSnapshot(query(collection(db,'followups'),where('rep','==',em),where('status','==','open')),s=>{if(f2){f2=false;return}
+    const a=s.docChanges().filter(c=>c.type==='added').map(c=>c.doc.data());if(a.length)notify(a.length>1?`⭐ ${a.length} عملاء رضا جداد`:'⭐ عميل رضا جديد',a.slice(0,3).map(f=>`${f.n||''}${f.prod?' — '+f.prod:''}`).join('\n'),'sat')},()=>{}))}catch(e){}
+  try{alertSubs.push(onSnapshot(doc(db,'config','team'),s=>{const t=(s.data()||{}).notice;if(f3){f3=false;return}if(t&&t.text)notify('📢 تنبيه من الإدارة',String(t.text).slice(0,180),'notice')},()=>{}))}catch(e){}}
 function startPend(){if(pendSub||role!=='rep')return;if(!document.getElementById('pendBar')){const d=document.createElement('div');d.id='pendBar';d.className='noprint';$('app').before(d)}try{pendSub=onSnapshot(query(collection(db,'sends'),where('rep','==',me.email.toLowerCase()),where('logged','==',false)),s=>{const before=pend.map(x=>x.p).sort().join();pend=s.docs.map(d=>({id:d.id,...d.data()}));const el=document.getElementById('pendBar');if(el)drawPend(el);if(tab==='today'&&!viewAs&&plan&&before!==pend.map(x=>x.p).sort().join()&&!$('dlg').open)drawToday()},()=>{})}catch(e){}}
 function trackSend(a,ph){if(role!=='rep'||!ph||pend.some(x=>x.p===ph))return;const k=a.dataset.k||'cust',r={rep:me.email.toLowerCase(),repName:myName(),p:ph,n:a.dataset.n||'',k,ref:a.dataset.ref||'',at:new Date().toISOString(),day:ymd(),logged:false};pend.push(r);addDoc(collection(db,'sends'),r).catch(()=>{});const el=document.getElementById('pendBar');if(el)drawPend(el);if(tab==='today'&&plan)setTimeout(drawToday,400)}
 async function markLogged(p){if(role!=='rep')return;const L=pend.filter(x=>x.p===p&&x.id);pend=pend.filter(x=>x.p!==p);for(const x of L){try{await updateDoc(doc(db,'sends',x.id),{logged:true,loggedAt:new Date().toISOString()})}catch(e){}}}
