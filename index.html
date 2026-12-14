@@ -127,7 +127,7 @@ const addDays=(n,d=new Date())=>{const x=new Date(d);x.setDate(x.getDate()+n);re
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)};
 const ST={talked:'تواصلت معاه',interested:'مهتم',noanswer:'ما رد',later:'يتواصل لاحقاً',sold:'اشترى ✓',notint:'غير مهتم',wrong:'رقم غلط',nowa:'مفيهوش واتساب',dnc:'لا تتواصل معه'};
 const OBJ=['','السعر غالي','تكلفة/مدة الشحن','مش محتاج دلوقتي','جرّب قبل كده ومعجبوش','بيقارن بمكان تاني','مشكلة في الدفع','تاني'];
-const FOLLOW={talked:7,interested:2,noanswer:2,later:3};
+const FOLLOW={talked:30,interested:30,noanswer:30,later:30}; /* after a contact the customer lives in follow-ups (72h); he comes back to «عملاء اليوم» only after this many days */
 const DEF_TPL=[{"n": "رجعة عميل", "t": "هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد. اشتقنا لك! وصلتنا تشكيلة جديدة، وإذا حاب نعيد لك طلب {المنتج} أو نقترح لك شي يناسب ذوقك بلغني."}, {"n": "متابعة بعد الطلب", "t": "هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. وش رأيك في {المنتج}؟ يهمنا رأيك، وإذا تبي تطلب مرة ثانية أنا بخدمتك."}, {"n": "عرض خاص", "t": "هلا {الاسم}\nعندنا عرض خاص لعملائنا المميزين على العطور والبخور. تبي أرسل لك التفاصيل؟"}, {"n": "سؤال لطيف", "t": "مساء الخير {الاسم} 🌸\nمعك {الموظف} من أرض الأجداد. عساك بخير؟ {المنتج} اللي أخذته من عندنا خلص ولا باقي؟ لو تبيه مرة ثانية أجهزه لك اليوم."}, {"n": "جديدنا", "t": "هلا والله {الاسم}\nأنا {الموظف} من أرض الأجداد 🌿 نزل عندنا جديد في العود والبخور والمسك، ودي أرسل لك صور وأسعار تختار منها براحتك. أرسلها؟"}, {"n": "حسب ذوقك", "t": "أهلين {الاسم}\nمعك {الموظف} من أرض الأجداد. دام ذوقك {المنتج}، عندي لك اقتراحات قريبة منه بنفس الطابع. تحب أرسلها لك؟"}, {"n": "هدية", "t": "هلا {الاسم} 🎁\nمعك {الموظف} من أرض الأجداد. لو عندك مناسبة أو تبي هدية تفرّح أحد، عندنا بكجات عطور وبخور مغلّفة وجاهزة. أساعدك تختار؟"}, {"n": "سؤال مباشر", "t": "هلا {الاسم}\n{الموظف} من أرض الأجداد معك. نجهز لك طلب {المنتج} مثل المرة اللي فاتت؟ رد بـ\"إيه\" وأرتب لك كل شي."}];
 let me=null,team=null,role=null,tab='today',plan=null,planCust=[],cache={};
 
@@ -434,6 +434,8 @@ async function loadPlan(forEm){
     fresh=[...ok.filter(d=>(d.data().ls||'')>=yr),...ok.filter(d=>(d.data().ls||'')<yr)].map(d=>d.id).slice(0,need)}
   let late=[];try{const ps=await getDocs(query(collection(db,'plans'),where('rep','==',em)));const prev=ps.docs.map(d=>d.data()).filter(x=>x.date<today&&x.byRep).sort((a,b)=>b.date.localeCompare(a.date))[0];
     if(prev){const dn=new Set(prev.done||[]);late=[...(prev.ids||[]),...(prev.queue||[])].filter(x=>!dn.has(x)&&!dueIds.includes(x));late=[...new Set(late)];late=late.map(x=>[x,(prev.lateFrom||{})[x]||prev.date]);}}catch(e){}
+  /* drop carried-over customers that were already contacted since (from follow-ups, carts or satisfaction) */
+  if(late.length){const ok=await Promise.all(late.map(async([x,from])=>{try{const c=(await getDoc(doc(db,'customers',x))).data()||{};return !(c.lc&&c.lc>=from)&&!['sold','notint','wrong','dnc','nowa'].includes(c.st)}catch(e){return true}}));late=late.filter((x,i)=>ok[i])}
   const lateIds=late.map(x=>x[0]),lateFrom=Object.fromEntries(late);
   fresh=fresh.filter(x=>!lateIds.includes(x)).slice(0,Math.max(0,need-lateIds.length));
   /* the day never goes over the quota: whatever doesn't fit waits in a queue and comes first tomorrow */
@@ -613,7 +615,7 @@ function logDialog(c,cart,opts){
   <label class="f">النتيجة<select id="lSt">${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
   <div id="lOrdW"><label class="f">💰 لو اشترى: رقم الطلب في سلة<input id="lOrd" inputmode="numeric" placeholder="مثال: 302799589"><span class="sub" style="font-weight:400">كتابة الرقم بتسجّلها «اشترى» — والقيمة والمنتجات بنسحبها من سلة ونتأكد منها</span></label></div>
   <label class="f">وقت التواصل الفعلي (لو كلمته قبل كده غيّره)<input id="lWhen" type="datetime-local"></label>
-  <label class="f">موعد المتابعة الجاي<input id="lNext" type="date"></label>
+  <label class="f">يرجع لقائمة العملاء يوم (المتابعة الأيام الجاية بتبقى من «المتابعات»)<input id="lNext" type="date"></label>
   <a class="btn" data-free="1" href="https://wa.me/${esc(c.id)}" target="_blank" rel="noopener" style="width:100%;margin-top:10px">💬 افتح المحادثة عشان تصوّرها</a>
   <label class="shotzone" id="lZone"><input id="lShot" type="file" accept="image/*" hidden><span class="ic">📷</span><b>${opts&&opts.fromChat?'رجعت من الشات؟ دوس هنا واختار آخر لقطة':'ارفع سكرين شوت المحادثة'}</b><span class="sub">${matchMedia('(pointer:fine)').matches?'دوس هنا واختار الصورة — أو الصقها Ctrl+V':'في الشات صوّر الشاشة (زرار الباور + خفض الصوت)، وارجع دوس هنا — آخر لقطة بتظهر أول صورة'} · إجباري</span></label>
   <img id="lPrev" class="shot hide" alt="معاينة الإثبات">
