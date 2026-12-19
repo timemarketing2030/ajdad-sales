@@ -110,7 +110,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
-import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,fetchSignInMethodsForEmail} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-auth.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut,signInWithCustomToken,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,fetchSignInMethodsForEmail} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-auth.js";
 import {initializeFirestore,persistentLocalCache,doc,getDoc,setDoc,updateDoc,addDoc,collection,query,where,orderBy,limit,getDocs,getCountFromServer,writeBatch,serverTimestamp,Timestamp,onSnapshot,increment,deleteDoc} from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
 
 const firebaseConfig = {apiKey:"AIzaSyDpEz0dfxRKBYGbPKUKIQUPDqaJZzg2P50",authDomain:"ajdad-sales.firebaseapp.com",projectId:"ajdad-sales",storageBucket:"ajdad-sales.firebasestorage.app",messagingSenderId:"176114274142",appId:"1:176114274142:web:bdc38922cb08f0a01ec9cf"};
@@ -135,6 +135,16 @@ let me=null,team=null,role=null,tab='today',plan=null,planCust=[],cache={};
 const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
 async function login(){try{await signInWithPopup(auth,prov)}catch(e){if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/popup-closed-by-browser'].includes(e.code))await signInWithRedirect(auth,prov);else if(e.code!=='auth/popup-closed-by-user')toast('ما قدرنا نسجل الدخول: '+e.code)}}
 getRedirectResult(auth).catch(()=>{});
+/* دخول واحد من منصة Mahal Comp: لما التطبيق يفتح جوه المنصة، المنصة بتبعت مفتاح دخول لنفس الشخص فمايحتاجش يسجّل تاني. الأدوار من config/team زي ما هي. */
+const MAHAL_ORIGIN='https://timemarketing2030.github.io';
+if(window.parent!==window){
+  addEventListener('message',async e=>{
+    const d=e.data;if(e.origin!==MAHAL_ORIGIN||!d||d.type!=='mahal-sso-token'||!d.token)return;
+    if(auth.currentUser&&auth.currentUser.email&&auth.currentUser.email.toLowerCase()===String(d.email||'').toLowerCase())return;
+    try{await signInWithCustomToken(auth,d.token)}catch(err){toast('دخول المنصة ماشتغلش: '+err.code)}
+  });
+  window.parent.postMessage({type:'mahal-sso',app:'sales'},MAHAL_ORIGIN);
+}
 $('outBtn').onclick=()=>{try{sessionStorage.removeItem('ajdad_unl')}catch(e){}signOut(auth)};
 $('bioBtn').onclick=()=>{if(lockOn()){if(confirmBio())disableBio()}else enableBio()};
 function confirmBio(){return true}
