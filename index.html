@@ -149,7 +149,7 @@ const MAHAL_ORIGIN='https://timemarketing2030.github.io';
 /* «شوف بعينه» من إدارة المنصة: المنصة بتبعت إيميل الموظف، والتطبيق بيفتح بلوحته هو قراية بس (لوحة كل واحد بقت في المنصة بس). */
 let platformAs=null,platformAsDone=false;
 function applyPlatformAs(){if(!platformAs||platformAsDone||role!=='admin'||!team)return;platformAsDone=true;const pa=platformAs;
-  $('nav').classList.add('hide');document.body.classList.add('pas');
+  $('nav').classList.add('hide');document.body.classList.add('pas');$('who').textContent='👁 بعين '+((team.reps||{})[pa]||(team.viewers||{})[pa]||pa);
   if((team.reps||{})[pa]){viewAs=pa;tab='today';hubSec=null;navStack=[];viewToday();return}
   if((team.viewers||{})[pa]){previewViewer(pa);$('nav').classList.add('hide');return}
   $('app').innerHTML='<div class="card center"><p>الشخص ده مش في فريق المبيعات، فمالوش شاشة هنا.</p></div>'}
