@@ -1325,9 +1325,9 @@ window.__upsertOrders=async(list)=>{
 window.__dayReport=async()=>{if(role!=='admin')throw new Error('admin only');const today=ymd(),reps=Object.entries(team.reps||{});
   const g=async q=>{try{return (await getDocs(q)).docs.map(d=>d.data())}catch(e){return []}};
   const [cs,sn,ld,ck,ps]=await Promise.all([g(query(collection(db,'contacts'),where('day','==',today))),g(query(collection(db,'sends'),where('day','==',today))),g(collection(db,'leads')),g(query(collection(db,'carts'),where('outcome','==','won'))),g(query(collection(db,'plans'),where('date','==',today)))]);
-  const out=reps.map(([e,n])=>{const c=cs.filter(x=>x.rep===e),s_=sn.filter(x=>x.rep===e),p=ps.find(x=>x.rep===e&&x.byRep);const sold=c.filter(x=>x.st==='sold');const lw=ld.filter(l=>l.rep===e&&l.status==='won'&&(l.wonAt||'').slice(0,10)===today);
+  const out=reps.map(([e,n])=>{const c=cs.filter(x=>x.rep===e),s_=sn.filter(x=>x.rep===e),p=ps.find(x=>x.rep===e&&x.byRep);const sold=c.filter(x=>x.st==='sold');const lw=ld.filter(l=>l.rep===e&&l.status==='won'&&dStr(l.wonAt)===today);
     return {name:n,email:e,plan:p?`${(p.done||[]).length}/${p.ids.length}`:'ما فتحش',contacts:c.length,carts:c.filter(x=>x.cart).length,sat:c.filter(x=>x.followup).length,opened:s_.length,noReport:s_.filter(x=>!x.logged).length,sold:sold.length,soldValue:sold.reduce((a,x)=>a+(+x.value||0),0),leadsWon:lw.length,openLeads:ld.filter(l=>l.rep===e&&l.status==='open').length,needProof:ld.filter(l=>l.rep===e&&l.status==='needproof').length}});
-  const cw=ck.filter(k=>(k.wonAt||'').slice(0,10)===today),cartsWonToday=cw.length;
+  const cw=ck.filter(k=>dStr(k.wonAt)===today),cartsWonToday=cw.length;
   out.forEach(r=>{r.cartsWon=cw.filter(k=>k.wonCheck==='rep'&&k.wonBy===r.email).length});
   return {date:today,reps:out,cartsWonToday,cartsWonByReps:cw.filter(k=>k.wonCheck==='rep').length,cartsWonAlone:cw.filter(k=>k.wonCheck==='self').length}};
 /* one-off correction: undo a double-counted order (admin) */
