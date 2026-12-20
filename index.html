@@ -93,6 +93,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;borde
 .sbtn{display:block;width:100%;text-align:start;padding:14px;border-radius:12px;border:1px solid var(--line);background:#fffdf8;font:inherit;font-size:16px;cursor:pointer}.sbtn.hide{display:none}
 .chatlink{color:inherit;text-decoration:none;display:block}.chatlink:active{opacity:.7}
 .fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.fchip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer}.fchip.on{background:var(--ink,#3b2a1a);color:#fff;border-color:transparent}.fchip.sold{border-color:#2e7d32;color:#2e7d32;font-weight:700}.fchip.sold.on{background:#2e7d32;color:#fff}
+body.pas #backAdm,body.pas #vwExit{display:none!important}
 </style>
 </head>
 <body>
@@ -145,9 +146,17 @@ async function login(){try{await signInWithPopup(auth,prov)}catch(e){if(['auth/p
 getRedirectResult(auth).catch(()=>{});
 /* دخول واحد من منصة Mahal Comp: لما التطبيق يفتح جوه المنصة، المنصة بتبعت مفتاح دخول لنفس الشخص فمايحتاجش يسجّل تاني. الأدوار من config/team زي ما هي. */
 const MAHAL_ORIGIN='https://timemarketing2030.github.io';
+/* «شوف بعينه» من إدارة المنصة: المنصة بتبعت إيميل الموظف، والتطبيق بيفتح بلوحته هو قراية بس (لوحة كل واحد بقت في المنصة بس). */
+let platformAs=null,platformAsDone=false;
+function applyPlatformAs(){if(!platformAs||platformAsDone||role!=='admin'||!team)return;platformAsDone=true;const pa=platformAs;
+  $('nav').classList.add('hide');document.body.classList.add('pas');
+  if((team.reps||{})[pa]){viewAs=pa;tab='today';hubSec=null;navStack=[];viewToday();return}
+  if((team.viewers||{})[pa]){previewViewer(pa);$('nav').classList.add('hide');return}
+  $('app').innerHTML='<div class="card center"><p>الشخص ده مش في فريق المبيعات، فمالوش شاشة هنا.</p></div>'}
 if(window.parent!==window){
   addEventListener('message',async e=>{
     const d=e.data;if(e.origin!==MAHAL_ORIGIN||!d||d.type!=='mahal-sso-token'||!d.token)return;
+    platformAs=String(d.viewAs||'').toLowerCase()||null;if(role)applyPlatformAs();
     if(auth.currentUser&&auth.currentUser.email&&auth.currentUser.email.toLowerCase()===String(d.email||'').toLowerCase())return;
     try{await signInWithCustomToken(auth,d.token)}catch(err){toast('دخول المنصة ماشتغلش: '+err.code)}
   });
@@ -170,6 +179,7 @@ onAuthStateChanged(auth,async u=>{
   role=(team.admins||[]).includes(em)?'admin':(team.reps||{})[em]?'rep':(team.viewers||{})[em]?'viewer':null;
   if(!role)return denied();
   $('who').textContent=`${myName()} · ${role==='admin'?'مدير':role==='viewer'?'متابعة':'مبيعات'}`;
+  if(platformAs&&role==='admin'){buildNav();return applyPlatformAs()}
   startPace();startPend();startAlerts();showNotice();buildNav();if(role==='admin'){setTimeout(()=>autoSync(),8000);setInterval(()=>autoSync(),15*6e4);setTimeout(()=>autoReports(),20000);setInterval(()=>autoReports(),5*6e4)}go(role==='admin'?'admin':role==='viewer'?'watch':'today');
 });
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
@@ -887,7 +897,7 @@ async function drawCallOnly(){const el=$('aCall');if(!el)return;
       await b.commit();toast('اتسجل ✓');drawCallOnly()}catch(e){btn.disabled=false;toast('ما اتحفظش: '+(e.code||e.message))}})}
 async function viewAdmin(){
   const reps=Object.entries(team.reps||{}),today=ymd();
-  $('app').innerHTML=`<div class="card"><div class="nm">النهارده ${today}</div><div id="aToday" class="sub">جاري التحميل…</div></div>${Object.keys(team.viewers||{}).length?`<div class="card"><div class="nm">لوحة المتابعة</div><div class="sub">شوف اللي بيشوفه بالظبط — قراية بس من غير أي تعديل.</div>${Object.entries(team.viewers||{}).map(([e,n])=>`<div class="row" style="margin-top:8px"><b style="flex:1">${esc(n)}</b><button class="btn p" type="button" data-asv="${esc(e)}">افتح لوحته</button></div>`).join('')}</div>`:''}
+  $('app').innerHTML=`<div class="card"><div class="nm">النهارده ${today}</div><div id="aToday" class="sub">جاري التحميل…</div></div>
   <div class="card" id="aTeam"></div>
   <div class="card" id="aAsg"></div>
   <details class="card" id="aRules"></details>
@@ -931,8 +941,8 @@ async function viewAdmin(){
     const tdy={};cs.docs.forEach(d=>{const x=d.data();const t=tdy[x.rep]=tdy[x.rep]||{n:0,cart:0,sat:0};t.n++;if(x.cart)t.cart++;if(x.followup)t.sat++});
     /* per-section progress for each rep (same rules as the rep's home) */
     const secBars=await sectionBars(reps,cs.docs.map(d=>d.data()));
-    $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span title="${p&&p.notif==='granted'?'الإشعارات مفعّلة':'الإشعارات مش مفعّلة'}">${p&&p.notif==='granted'?'🔔':'🔕'}</span><span class="sp">النهارده: ${p&&(p.openedAt||(p.done||[]).length)?`${dn} / ${tot}`:p?`لسه مافتحش (${tot} جاهزين)`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div>${secBars(i,p)}${DR[e]?`<div class="sub" style="color:#2e7d32">📤 بعت تقرير اليوم الساعة ${esc(new Date(DR[e].at).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}))} ✓</div>`:deadlineInfo().over?`<div class="sub" style="color:var(--red)">📤 لسه ما بعتش تقرير اليوم</div>`:''}${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}${t.flag?` · <b style="color:var(--red)">⚠️ ${t.flag} بيعة عليها ملاحظة — شوفها في المتابعات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn p" type="button" data-as="${esc(e)}">افتح لوحته</button><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
-    $('app').querySelectorAll('[data-asv]').forEach(b=>b.onclick=()=>previewViewer(b.dataset.asv));$('aToday').querySelectorAll('[data-as]').forEach(b=>b.onclick=()=>{pushNav();viewAs=b.dataset.as;tab='today';hubSec=null;viewToday();scrollTo(0,0)});
+    $('aToday').innerHTML=syncH+reps.map(([e,n],i)=>{const p=P[e];const tot=p?p.ids.length:0,dn=p?(p.done||[]).length:0;const [all,fresh,logged]=stats[i];const td=tdy[e]||{n:0,cart:0,sat:0};const idle=pastStart&&!td.n&&!((sn[e]||{}).n);return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><div class="row"><b style="color:var(--ink);font-size:17px">${esc(n)}</b><span title="${p&&p.notif==='granted'?'الإشعارات مفعّلة':'الإشعارات مش مفعّلة'}">${p&&p.notif==='granted'?'🔔':'🔕'}</span><span class="sp">النهارده: ${p&&(p.openedAt||(p.done||[]).length)?`${dn} / ${tot}`:p?`لسه مافتحش (${tot} جاهزين)`:'لسه مافتحش'} · فتح واتساب لـ ${(sn[e]||{}).n||0} · سجّل ${td.n}${td.cart||td.sat?` (سلات ${td.cart} · رضا ${td.sat})`:''}${(sn[e]||{}).open?` · <b style="color:var(--red)">${sn[e].open} ما بعتش تقرير</b>`:''} · باع ${sold[e]||0}</span></div>${secBars(i,p)}${DR[e]?`<div class="sub" style="color:#2e7d32">📤 بعت تقرير اليوم الساعة ${esc(new Date(DR[e].at).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}))} ✓</div>`:deadlineInfo().over?`<div class="sub" style="color:var(--red)">📤 لسه ما بعتش تقرير اليوم</div>`:''}${idle?`<div class="dl bad" style="margin:6px 0">⚠️ ${esc(n)} مابدأش لسه — مفيش ولا تواصل النهارده لحد ${esc(team.startBy||'12:00')}</div>`:''}${(()=>{const t=LS[e]||{open:0,need:0,won:0,rev:0,lost:0};return `<div>متابعات مفتوحة ${t.open} · اشترى منهم ${t.won} بـ ${fmt(Math.round(t.rev))} ر.س في 30 يوم${t.won+t.lost?` · نسبة الشراء ${Math.round(100*t.won/(t.won+t.lost))}%`:''}${t.need?` · <b style="color:var(--red)">${t.need} محتاجين إثبات</b>`:''}${t.flag?` · <b style="color:var(--red)">⚠️ ${t.flag} بيعة عليها ملاحظة — شوفها في المتابعات</b>`:''}</div>`})()}<div>عملاءه: ${typeof all==='number'?fmt(all):all} · سجّل تواصل ${typeof logged==='number'?fmt(logged):'—'} مرة من البداية · لسه ما اتكلمش ${typeof fresh==='number'?fmt(fresh):'—'}</div><div class="row" style="margin-top:8px"><button class="btn" type="button" data-rr="${esc(e)}">تقريره</button></div></div>`}).join('')||'ضيف فريق المبيعات من الإعدادات.';
+    
     $('aToday').querySelectorAll('[data-rr]').forEach(b=>b.onclick=()=>{tab='admin-report';viewReport(true,b.dataset.rr)});
   }catch(e){$('aToday').textContent='ما قدرنا نجيب متابعة النهارده ('+(e.code||e.message)+')'}
 }
