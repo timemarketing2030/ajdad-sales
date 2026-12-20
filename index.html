@@ -170,7 +170,7 @@ onAuthStateChanged(auth,async u=>{
   role=(team.admins||[]).includes(em)?'admin':(team.reps||{})[em]?'rep':(team.viewers||{})[em]?'viewer':null;
   if(!role)return denied();
   $('who').textContent=`${myName()} · ${role==='admin'?'مدير':role==='viewer'?'متابعة':'مبيعات'}`;
-  startPace();startPend();startAlerts();showNotice();buildNav();if(role==='admin'){setTimeout(()=>autoSync(),8000);setInterval(()=>autoSync(),15*6e4)}go(role==='admin'?'admin':role==='viewer'?'watch':'today');
+  startPace();startPend();startAlerts();showNotice();buildNav();if(role==='admin'){setTimeout(()=>autoSync(),8000);setInterval(()=>autoSync(),15*6e4);setTimeout(()=>autoReports(),20000);setInterval(()=>autoReports(),5*6e4)}go(role==='admin'?'admin':role==='viewer'?'watch':'today');
 });
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
 function bootstrap(){
@@ -1098,6 +1098,16 @@ async function autoSync(force){
   catch(e){try{await setDoc(sref,{autoLock:'',lastAutoErr:{at:new Date().toISOString(),msg:String(e.message||e).slice(0,200)}},{merge:true})}catch(_){}if(force)throw e;return null}
   finally{autoBusy=false}}
 window.__autoSync=autoSync;
+/* تقارير الفريق كإشعار في منصة Mahal Comp (بدل مهام Claude المجدولة: تنبيه اللي ما بدأش 1:13 الضهر، آخر اليوم 6:13، الأسبوع الخميس 6:43 — بتوقيت الرياض، والجمعة إجازة).
+   أي مدير فاتح التطبيق بيحسب الأرقام ويبعتها، والسيرفر بيبعت كل نوع مرة واحدة بس في اليوم. */
+const REP_AT={start:[793,960],day:[1093,1440],week:[1123,1440,4]};let repBusy=false;
+async function autoReports(){
+  if(role!=='admin'||realRole||repBusy)return;const r=new Date(Date.now()+3*36e5),dow=r.getUTCDay(),min=r.getUTCHours()*60+r.getUTCMinutes();if(dow===5)return;
+  repBusy=true;try{for(const[k,[a,b,d]] of Object.entries(REP_AT)){if(min<a||min>=b||(d!=null&&d!==dow))continue;const key='mc_rep_'+k+'_'+ymd();if(localStorage.getItem(key))continue;
+    try{const rep=k==='week'?await window.__weekReport(7):await window.__dayReport();if(k==='week')rep.reps.forEach(x=>delete x.salesList);
+      await sallaApi('report',{kind:k,report:rep});localStorage.setItem(key,'1')}catch(e){console.warn('report',k,e)}}}
+  finally{repBusy=false}}
+window.__autoReports=autoReports;
 document.addEventListener('click',async e=>{const b=e.target.closest('#aSyncNow');if(!b)return;b.disabled=true;b.textContent='⏳ بيسحب من سلة…';
   try{const r=await autoSync(true);toast(r?`اتحدّث ✓ ${r.carts.added} سلة جديدة · ${r.carts.won} اشترت · ${r.orders.created} عميل جديد · ${r.orders.followups} متابعة رضا`:'اتحدّث');if(tab==='admin')viewAdmin()}
   catch(err){toast('ماقدرش يسحب: '+(err.message||err));b.disabled=false;b.textContent='🔄 حدّث من سلة'}});
