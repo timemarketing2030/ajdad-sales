@@ -1,6 +1,7 @@
 /* لو جاي من اللينك القديم: يظهر شريط «نزّل التطبيق» + تنبيه يمسح الأيقونة القديمة. بيختفي لوحده لما التطبيق يتنزّل أو يتفتح كتطبيق. */
 (function () {
   var W = window, KEY = 'ajd_moved_from_old';
+  if (W.parent !== W) return; // جوه منصة Mahal Comp مفيش داعي للشريط
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   var standalone = (W.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
   try {
