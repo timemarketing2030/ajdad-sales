@@ -121,6 +121,14 @@ const db=initializeFirestore(fb,{localCache:persistentLocalCache()});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Math.round(+n||0).toLocaleString('en-US');
+/* بيانات سلة من سيرفر المنصة (Mahal Comp) بتطبيق سلة: طلبات العميل وحالتها والتتبع، والتأكد من رقم طلب على طول */
+const SALLA_API='https://europe-west1-ajdad-products.cloudfunctions.net/salesSalla';
+async function sallaApi(action,args){const t=await auth.currentUser.getIdToken();const r=await fetch(SALLA_API,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify({action,args})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+function sallaBox(phone){const el=document.createElement('details');el.className='card';el.style.margin='10px 0';el.innerHTML='<summary style="cursor:pointer;font-weight:700">📦 طلباته من سلة</summary><div class="sub" style="margin-top:6px">بيحمّل…</div>';let done=false;
+  el.ontoggle=()=>{if(!el.open||done)return;done=true;const b=el.querySelector('div');sallaApi('customer',{phone}).then(r=>{if(!r.customer||!r.orders.length){b.textContent='مفيش طلبات بالرقم ده في سلة.';return}
+    b.innerHTML=`<div class="sub">${esc(r.customer.name||'')}${r.customer.city?' · '+esc(r.customer.city):''} · ${r.orders.length} طلب</div>`+r.orders.map(o=>`<div style="border-top:1px solid var(--line);padding:6px 0"><b>#${esc(o.ref)}</b> · ${esc(String(o.date).slice(0,10))} · ${fmt(o.total)} ر.س · <span class="tag">${esc(o.status)}</span>${o.stage?` <span class="tag">${esc(o.stage)}</span>`:''}<div class="sub">${esc(o.items||'')}</div>${o.tracking?`<div class="sub">🚚 ${esc(o.courier||'')} · تتبع: <b dir="ltr">${esc(o.tracking)}</b></div>`:''}</div>`).join('')}).catch(e=>{b.textContent='⚠️ '+e.message;done=false})};return el}
+async function sallaCheckOrder(ref,phone,out){out.textContent='بيتأكد من سلة…';try{const r=await sallaApi('order',{ref,phone});if(!r.found){out.innerHTML='<span style="color:var(--red)">⚠️ الرقم ده مش لاقيينه في سلة — راجعه</span>';return}
+  const o=r.order;out.innerHTML=(r.sameCustomer?'<span style="color:#2e7d32">✓ الطلب موجود لنفس العميل</span>':'<span style="color:var(--red)">⚠️ الطلب موجود بس لعميل تاني ('+esc(r.customerName||'')+')</span>')+` · ${esc(String(o.date).slice(0,10))} · ${fmt(o.total)} ر.س · ${esc(o.items||'')}`}catch(e){out.textContent='⚠️ '+e.message}}
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const ymd=(d=new Date())=>{const z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
 const addDays=(n,d=new Date())=>{const x=new Date(d);x.setDate(x.getDate()+n);return ymd(x)};
@@ -623,7 +631,8 @@ function logDialog(c,cart,opts){
   <label class="f">رسالة الواتساب<select id="lTpl">${tpls.map((t,i)=>`<option value="${i}">${esc(t.n)}</option>`).join('')}</select></label>
   <div class="row" style="margin-top:8px"><a class="btn wa" id="lWa" data-k="${cart?'cart':'cust'}" data-ref="${cart?esc(cart.id):''}" data-n="${esc(c.n||'')}" href="${wa()}" target="_blank" rel="noopener">فتح واتساب</a></div>
   <label class="f">النتيجة<select id="lSt">${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
-  <div id="lOrdW"><label class="f">💰 لو اشترى: رقم الطلب في سلة<input id="lOrd" inputmode="numeric" placeholder="مثال: 302799589"><span class="sub" style="font-weight:400">كتابة الرقم بتسجّلها «اشترى» — والقيمة والمنتجات بنسحبها من سلة ونتأكد منها</span></label></div>
+  <div id="lSalla"></div>
+  <div id="lOrdW"><label class="f">💰 لو اشترى: رقم الطلب في سلة<input id="lOrd" inputmode="numeric" placeholder="مثال: 302799589"><span class="sub" style="font-weight:400">كتابة الرقم بتسجّلها «اشترى» — والقيمة والمنتجات بنسحبها من سلة ونتأكد منها</span></label><div class="sub" id="lOrdChk"></div></div>
   <label class="f">وقت التواصل الفعلي (لو كلمته قبل كده غيّره)<input id="lWhen" type="datetime-local"></label>
   <label class="f">يرجع لقائمة العملاء يوم (المتابعة الأيام الجاية بتبقى من «المتابعات»)<input id="lNext" type="date"></label>
   <a class="btn" data-free="1" href="https://wa.me/${esc(c.id)}" target="_blank" rel="noopener" style="width:100%;margin-top:10px">💬 افتح المحادثة عشان تصوّرها</a>
@@ -641,6 +650,7 @@ function logDialog(c,cart,opts){
   if(opts&&opts.st)$('lSt').value=opts.st;
   const upd=()=>{const st=$('lSt').value;$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):'';if(st==='sold')$('lOrd').focus();const op=pend.some(x=>x.p===c.id)||paceP===c.id;$('lZone').style.opacity=op?.55:1;$('lZone').querySelector('b').textContent=op?'سكرين اختياري — إنت فتحت له الواتساب من التطبيق':(opts&&opts.fromChat?'رجعت من الشات؟ دوس هنا واختار آخر لقطة':'ارفع سكرين شوت المحادثة')};
   $('lSt').onchange=upd;upd();bindQuick('lQuick','lNote',v=>{if(ST[v]){$('lSt').value=v;upd()}});$('lOrd').oninput=()=>{if($('lOrd').value.replace(/\D/g,'').length>=6&&$('lSt').value!=='sold'){$('lSt').value='sold';upd()}};
+  $('lSalla').append(sallaBox(c.id));{let tm;$('lOrd').addEventListener('input',()=>{clearTimeout(tm);const v=$('lOrd').value.replace(/\D/g,'');$('lOrdChk').textContent='';if(v.length>=8)tm=setTimeout(()=>sallaCheckOrder(v,c.id,$('lOrdChk')),700)})}
   $('lTpl').value=String(cart?seedIdx(cart.p,tpls.length):pickTpl(c.id,tpls));
   $('lTpl').onchange=()=>$('lWa').href=wa(+$('lTpl').value);
   const takeShot=async f=>{if(!f)return;$('lMsg').textContent='بنجهز الصورة…';try{shot=await compress(f);$('lPrev').src=shot;$('lPrev').classList.remove('hide');$('lZone').classList.add('got');$('lZone').querySelector('b').textContent='✓ الإثبات اترفع — دوس لو عايز تغيّره';$('lMsg').textContent=''}catch(e){shot=null;$('lMsg').textContent='الصورة مش مقروءة، جرّب صورة تانية.'}};
