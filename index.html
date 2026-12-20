@@ -170,7 +170,7 @@ onAuthStateChanged(auth,async u=>{
   role=(team.admins||[]).includes(em)?'admin':(team.reps||{})[em]?'rep':(team.viewers||{})[em]?'viewer':null;
   if(!role)return denied();
   $('who').textContent=`${myName()} · ${role==='admin'?'مدير':role==='viewer'?'متابعة':'مبيعات'}`;
-  startPace();startPend();startAlerts();showNotice();buildNav();go(role==='admin'?'admin':role==='viewer'?'watch':'today');
+  startPace();startPend();startAlerts();showNotice();buildNav();if(role==='admin'){setTimeout(()=>autoSync(),8000);setInterval(()=>autoSync(),15*6e4)}go(role==='admin'?'admin':role==='viewer'?'watch':'today');
 });
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
 function bootstrap(){
@@ -914,7 +914,7 @@ async function viewAdmin(){
     let SY={};try{const x=await getDoc(doc(db,'config','sync'));if(x.exists())SY=x.data()}catch(e){}
     const ago=t=>{if(!t)return 'ولا مرة';const m=Math.round((Date.now()-Date.parse(t))/6e4);return m<60?`من ${m} دقيقة`:m<1440?`من ${Math.round(m/60)} ساعة`:`من ${Math.round(m/1440)} يوم`};
     const hr=new Date().getHours(),inShift=hr>=9&&hr<18,cartsLate=!SY.carts||(inShift&&Date.now()-Date.parse(SY.carts)>3*36e5),ordLate=!SY.orders||Date.now()-Date.parse(SY.orders)>26*36e5;
-    const syncH=`<div class="dl ${cartsLate||ordLate?'bad':''}" style="margin-bottom:10px">🔄 آخر سحب للسلات: ${ago(SY.carts)} · آخر تحديث لطلبات سلة: ${ago(SY.orders)}${cartsLate||ordLate?' — ⚠️ المزامنة متأخرة: اتأكد إن الكمبيوتر وتطبيق Claude والكروم الأساسي (اللي فيه سلة) شغالين':''}</div>`;
+    const syncH=`<div class="dl ${cartsLate||ordLate?'bad':''}" style="margin-bottom:10px">🔄 آخر سحب للسلات: ${ago(SY.carts)} · آخر تحديث لطلبات سلة: ${ago(SY.orders)}${cartsLate||ordLate?' — ⚠️ المزامنة متأخرة: بتشتغل لوحدها من تطبيق سلة طول ما أي مدير فاتح التطبيق (كل 3 ساعات)، أو دوس «حدّث من سلة»':''}${SY.lastAutoErr&&(!SY.lastAuto||SY.lastAutoErr.at>SY.lastAuto.at)?`<br>⚠️ آخر محاولة فشلت: ${esc(SY.lastAutoErr.msg||'')}`:''} <button class="btn" type="button" id="aSyncNow" style="margin-inline-start:6px">🔄 حدّث من سلة</button></div>`;
     const [sh,sm]=String(team.startBy||'12:00').split(':').map(Number),pastStart=new Date().getHours()*60+new Date().getMinutes()>=sh*60+(sm||0);
     const DR={};try{(await getDocs(query(collection(db,'dayreports'),where('day','==',today)))).docs.forEach(d=>{DR[d.data().rep]=d.data()})}catch(e){}
     const LS={};try{const m30=addDays(-30);(await getDocs(collection(db,'leads'))).docs.forEach(d=>{const l=d.data();const t=LS[l.rep]=LS[l.rep]||{open:0,need:0,won:0,rev:0,lost:0,flag:0};if(l.status==='won'&&l.check&&l.check!=='ok')t.flag++;if(l.status==='open')t.open++;if(l.status==='needproof')t.need++;if(l.status==='won'&&(l.wonAt||'').slice(0,10)>=m30){t.won++;t.rev+=+l.value||0}if(['lost','noreply','closed'].includes(l.status)&&(l.closedAt||'').slice(0,10)>=m30)t.lost++})}catch(e){}
@@ -1069,6 +1069,30 @@ function cartCard(k){
   ${k.ln?`<div class="cc-last">${esc(k.ln)}</div>`:''}
   <div class="cc-act noprint">${k.p?`<a class="btn wa" data-k="cart" data-ref="${esc(k.id)}" data-n="${esc(k.n||'')}" href="${cartWa(k)}" target="_blank" rel="noopener">${WA_SVG} واتساب</a>`:''}${(role==='rep'||viewAs)&&k.outcome==='open'&&k.p?(()=>{const dis=role!=='rep'?' disabled title="بيدوسها الموظف من عنده"':'';return `<button class="btn g" type="button" data-clog="${esc(k.id)}"${dis}>سجّل التواصل</button>${k.st&&k.st!=='new'?`<button class="btn p" type="button" data-clog="${esc(k.id)}" data-sold="1"${dis} style="grid-column:1/-1">💰 اشترى؟ حط رقم الطلب</button>`:''}`})():''}${k.outcome==='open'&&k.p?`${role==='rep'&&!viewAs?`<button class="btn" type="button" data-nowa="cart" data-total="${esc(k.total||0)}" data-items="${esc((k.items||[]).map(x=>x.n).slice(0,3).join('، '))}" data-ref="${esc(k.id)}" data-p="${esc(k.p)}" data-n="${esc(k.n||'')}" style="grid-column:1/-1;font-size:13px;color:var(--muted)">📵 الرقم مفيهوش واتساب</button>`:''}`:''}${k.n?`<a class="btn" data-free="1" href="https://s.salla.sa/marketing/carts?keyword=${encodeURIComponent((k.n||'').trim())}" target="_blank" rel="noopener" style="grid-column:1/-1">🛒 افتح السلة في سلة</a>`:''}${k.p&&(role!=='rep'||(k.st&&k.st!=='new'))?`<button class="btn" type="button" data-hist="${esc(k.p)}" data-nm="${esc(k.n||'')}" style="grid-column:1/-1">تقرير المحادثات</button>`:''}</div></article>`;
 }
+/* المزامنة التلقائية من تطبيق سلة بتاعنا (بدل مهمتي Claude المجدولتين «مزامنة السلات المتروكة» و«تحديث قاعدة العملاء ورضا العملاء»).
+   أي مدير فاتح التطبيق بيشغّلها: السلات وطلبات النهارده كل 3 ساعات، والتحديث الكامل (آخر 3 أيام + التسليمات لرضا العملاء) مرة في اليوم بعد 8 الصبح. قفل 12 دقيقة عشان مديرين مايشغلوهاش مع بعض. */
+let autoBusy=false;
+async function autoSync(force){
+  if(role!=='admin'||realRole||autoBusy)return null;autoBusy=true;const sref=doc(db,'config','sync');
+  try{const s=(await getDoc(sref)).data()||{};const now=Date.now(),today=ymd();
+    if(!force&&now-(Date.parse(s.autoLock||'')||0)<12*6e4)return null;
+    const ryH=new Date(now+3*36e5).getUTCHours(),full=force==='full'||((s.fullDay||'')<today&&ryH>=8),due=now-(Date.parse(s.carts||'')||0)>3*36e5;
+    if(!force&&!full&&!due)return null;
+    await setDoc(sref,{autoLock:new Date().toISOString(),autoBy:me.email.toLowerCase()},{merge:true});
+    const open=await window.__openCarts();
+    const d=await sallaApi('syncData',{mode:full?'full':'carts',openCarts:open});
+    const cs=d.carts||[];let cr={added:0,won:0,lost:0,small:0};
+    for(let i=0;i<Math.max(cs.length,1);i+=25){const x=await window.__syncCarts({carts:cs.slice(i,i+25),won:i+25>=cs.length?(d.won||{}):{}});for(const k in cr)cr[k]+=+x[k]||0}
+    const or={updated:0,created:0,followups:0,leadsWon:0,ordersVerified:0};const os=d.orders||[];
+    for(let i=0;i<os.length;i+=30){const x=await window.__upsertOrders(os.slice(i,i+30));for(const k in or)or[k]+=+x[k]||0}
+    const log={at:new Date().toISOString(),by:me.email.toLowerCase(),mode:d.mode,carts:cr,orders:or,stats:d.stats||{}};
+    await setDoc(sref,{autoLock:'',lastAuto:log,...(d.mode==='full'?{fullDay:today}:{})},{merge:true});return log}
+  catch(e){try{await setDoc(sref,{autoLock:'',lastAutoErr:{at:new Date().toISOString(),msg:String(e.message||e).slice(0,200)}},{merge:true})}catch(_){}if(force)throw e;return null}
+  finally{autoBusy=false}}
+window.__autoSync=autoSync;
+document.addEventListener('click',async e=>{const b=e.target.closest('#aSyncNow');if(!b)return;b.disabled=true;b.textContent='⏳ بيسحب من سلة…';
+  try{const r=await autoSync(true);toast(r?`اتحدّث ✓ ${r.carts.added} سلة جديدة · ${r.carts.won} اشترت · ${r.orders.created} عميل جديد · ${r.orders.followups} متابعة رضا`:'اتحدّث');if(tab==='admin')viewAdmin()}
+  catch(err){toast('ماقدرش يسحب: '+(err.message||err));b.disabled=false;b.textContent='🔄 حدّث من سلة'}});
 /* sync hooks used by the scheduled task (admin session only) */
 window.__openCarts=async()=>{if(role!=='admin')throw new Error('admin only');const s=await getDocs(query(collection(db,'carts'),where('outcome','==','open')));return s.docs.map(d=>({id:d.id,cid:d.data().cid,created:d.data().created}))};
 const cartMin=()=>+(team.cartMin??100);
