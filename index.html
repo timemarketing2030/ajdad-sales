@@ -630,6 +630,7 @@ function logDialog(c,cart,opts){
   $('dlgBody').innerHTML=`<div class="row"><div><div class="nm">${esc(c.n)}</div><div class="sub" dir="ltr" style="text-align:end">+${esc(c.id)}${c.e?' · '+esc(c.e):''}</div></div><button class="btn sp" value="x" type="submit">إغلاق</button></div>
   <label class="f">رسالة الواتساب<select id="lTpl">${tpls.map((t,i)=>`<option value="${i}">${esc(t.n)}</option>`).join('')}</select></label>
   <div class="row" style="margin-top:8px"><a class="btn wa" id="lWa" data-k="${cart?'cart':'cust'}" data-ref="${cart?esc(cart.id):''}" data-n="${esc(c.n||'')}" href="${wa()}" target="_blank" rel="noopener">فتح واتساب</a></div>
+  ${role!=='owner'&&!viewAs?`<div class="row" style="margin-top:8px"><button class="btn" type="button" id="lCpn" style="width:100%">🎟️ اعمل كوبون خصم 10% للعميل ده (صالح 3 أيام، مرة واحدة)</button></div><div class="sub" id="lCpnOut"></div>`:''}
   <label class="f">النتيجة<select id="lSt">${Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
   <div id="lSalla"></div>
   <div id="lOrdW"><label class="f">💰 لو اشترى: رقم الطلب في سلة<input id="lOrd" inputmode="numeric" placeholder="مثال: 302799589"><span class="sub" style="font-weight:400">كتابة الرقم بتسجّلها «اشترى» — والقيمة والمنتجات بنسحبها من سلة ونتأكد منها</span></label><div class="sub" id="lOrdChk"></div></div>
@@ -650,6 +651,13 @@ function logDialog(c,cart,opts){
   if(opts&&opts.st)$('lSt').value=opts.st;
   const upd=()=>{const st=$('lSt').value;$('lNext').value=FOLLOW[st]?addDays(FOLLOW[st]):'';if(st==='sold')$('lOrd').focus();const op=pend.some(x=>x.p===c.id)||paceP===c.id;$('lZone').style.opacity=op?.55:1;$('lZone').querySelector('b').textContent=op?'سكرين اختياري — إنت فتحت له الواتساب من التطبيق':(opts&&opts.fromChat?'رجعت من الشات؟ دوس هنا واختار آخر لقطة':'ارفع سكرين شوت المحادثة')};
   $('lSt').onchange=upd;upd();bindQuick('lQuick','lNote',v=>{if(ST[v]){$('lSt').value=v;upd()}});$('lOrd').oninput=()=>{if($('lOrd').value.replace(/\D/g,'').length>=6&&$('lSt').value!=='sold'){$('lSt').value='sold';upd()}};
+  if($('lCpn'))$('lCpn').onclick=async()=>{const b=$('lCpn');b.disabled=true;$('lCpnOut').textContent='بيعمل الكوبون في سلة…';
+    try{const r=await sallaApi('coupon',{amount:10,days:3,phone:c.id});const fn=(c.n||'').split(' ')[0];
+      const msg=`هلا ${fn} 🌿\nجهزت لك كود خصم خاص 10% على طلبك: ${r.code}\nصالح لين ${r.expiry} ولمرة واحدة.${cart&&cart.url?'\n\nرابط سلتك:\n'+cart.url:''}`;
+      $('lCpnOut').innerHTML=`<div class="card" style="margin-top:6px;background:#fbf5ea"><b>الكود: <span dir="ltr">${esc(r.code)}</span></b> · صالح لحد ${esc(r.expiry)}<div class="row" style="margin-top:6px"><a class="btn wa" data-free="1" target="_blank" rel="noopener" href="https://wa.me/${esc(c.id)}?text=${encodeURIComponent(msg)}">${WA_SVG} ابعته للعميل</a><button class="btn" type="button" id="lCpnCp">نسخ الرسالة</button></div></div>`;
+      $('lCpnCp').onclick=()=>{navigator.clipboard.writeText(msg).then(()=>toast('اتنسخت ✓'))};
+      const nt=$('lNote');if(nt&&!nt.value.includes(r.code))nt.value=(nt.value?nt.value+'\n':'')+'اديته كوبون خصم 10%: '+r.code}
+    catch(e){b.disabled=false;$('lCpnOut').textContent='⚠️ '+e.message}};
   $('lSalla').append(sallaBox(c.id));{let tm;$('lOrd').addEventListener('input',()=>{clearTimeout(tm);const v=$('lOrd').value.replace(/\D/g,'');$('lOrdChk').textContent='';if(v.length>=8)tm=setTimeout(()=>sallaCheckOrder(v,c.id,$('lOrdChk')),700)})}
   $('lTpl').value=String(cart?seedIdx(cart.p,tpls.length):pickTpl(c.id,tpls));
   $('lTpl').onchange=()=>$('lWa').href=wa(+$('lTpl').value);
@@ -998,7 +1006,7 @@ async function custHistory(p,name){
 const CART_TPL=[{"n": "تذكير بالسلة", "t": "هلا {الاسم} 🌿\nمعك {الموظف} من أرض الأجداد. لاحظنا إن سلتك فيها {المنتجات} وما كمّلت الطلب. تحتاج مساعدة في الدفع أو الشحن؟ أنا بخدمتك."}, {"n": "مساعدة في الطلب", "t": "هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. طلبك ({المنتجات}) لسه محفوظ في السلة بقيمة {المبلغ} ر.س. إذا عندك أي استفسار عن المنتجات أو طريقة الدفع (تمارا، تابي، مدى) بلغني وأكمّل معك."}, {"n": "سؤال خفيف", "t": "مساء الخير {الاسم} 🌸\nأنا {الموظف} من أرض الأجداد. شفت إنك اخترت {المنتجات}، اختيار موفق! وقفك شي قبل ما تكمّل؟"}, {"n": "التقسيط", "t": "هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. حبيت أذكرك إن طلبك {المبلغ} ر.س تقدر تقسّطه على تمارا أو تابي بدون فوائد. أرسل لك رابط السلة تكمّل منه؟"}, {"n": "الشحن", "t": "أهلين {الاسم} 🌿\n{الموظف} من أرض الأجداد معك. لو سؤالك عن الشحن: نوصّل لكل مدن المملكة، وأقدر أقولك المدة المتوقعة لمدينتك. تبي أكمّل معك الطلب؟"}, {"n": "سؤال عن المنتج", "t": "هلا والله {الاسم}\nمعك {الموظف}. لو عندك سؤال عن ريحة أو ثبات {المنتجات} أو تبي تقارن بين منتجين، أنا هنا أساعدك تختار براحتك."}, {"n": "آخر تذكير", "t": "هلا {الاسم}\nمعك {الموظف} من أرض الأجداد. سلتك ({المنتجات}) لسه محجوزة لك، بس بعض المنتجات كميتها محدودة. تحب أثبت لك الطلب؟"}];
 const CST={open:'مفتوحة',won:'اشترى ✓',lost:'ما اشترى'};
 let carts=[],cartFilter='open';
-function cartWa(k,i){if(isRemind(k)&&i==null)return `https://wa.me/${k.p}?text=${encodeURIComponent(remindMsg(k,k.p,(k.items||[]).slice(0,2).map(x=>x.n).join('، ')))}`;const t=CART_TPL[i==null?seedIdx(k.p,CART_TPL.length):i];const pr=(k.items||[]).slice(0,3).map(x=>x.n).join('، ');return `https://wa.me/${k.p}?text=${encodeURIComponent(sig(vary(t.t.replaceAll('{الاسم}',(k.n||'').split(' ')[0]).replaceAll('{المنتجات}',pr||'منتجاتنا').replaceAll('{المبلغ}',fmt(k.total)).replaceAll('{الموظف}',myName()),k.p)))}`}
+function cartWa(k,i){if(isRemind(k)&&i==null)return `https://wa.me/${k.p}?text=${encodeURIComponent(remindMsg(k,k.p,(k.items||[]).slice(0,2).map(x=>x.n).join('، ')))}`;const t=CART_TPL[i==null?seedIdx(k.p,CART_TPL.length):i];const pr=(k.items||[]).slice(0,3).map(x=>x.n).join('، ');const lk=k.url?'\n\nرابط سلتك تكمّل منه الدفع مباشرة:\n'+k.url:'';return `https://wa.me/${k.p}?text=${encodeURIComponent(sig(vary(t.t.replaceAll('{الاسم}',(k.n||'').split(' ')[0]).replaceAll('{المنتجات}',pr||'منتجاتنا').replaceAll('{المبلغ}',fmt(k.total)).replaceAll('{الموظف}',myName()),k.p)+lk))}`}
 function cpnLine(k){const c=k.coupon;if(!c||!c.code)return '';const exp=c.exp?Date.parse(c.exp.replace(' ','T')+'+03:00'):0;if(exp&&exp<Date.now())return '';const w=[c.pct?`خصم ${c.pct}%`:'',c.ship?'شحن مجاني':''].filter(Boolean).join(' و')||'خصم';return `\n\n🎁 ولك كود ${w} خاص فيك: ${c.code}${exp?' — صالح لين '+new Date(exp).toLocaleString('ar-SA-u-nu-latn',{weekday:'long',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'}):''}`}
 function cartAge(iso){const m=Math.max(0,Math.round((Date.now()-Date.parse(iso))/6e4));return m<60?`من ${m} دقيقة`:m<1440?`من ${Math.round(m/60)} ساعة`:`من ${Math.round(m/1440)} يوم`}
 async function viewCarts(){
@@ -1132,7 +1140,7 @@ window.__syncCarts=async(data)=>{
   for(const k of (data.carts||[])){
     const ref=doc(db,'carts',String(k.id));const ex=await getDoc(ref);
     if(!ex.exists()&&(+k.total||0)<cartMin()){small++;continue} /* small carts never reach the team */
-    const base={cid:k.cid||null,n:k.n||'',p:k.p||'',c:k.c||'',total:+k.total||0,items:(k.items||[]).slice(0,20),created:k.created,syncedAt:new Date().toISOString(),...(k.coupon!==undefined?{coupon:k.coupon||null}:{})};
+    const base={cid:k.cid||null,n:k.n||'',p:k.p||'',c:k.c||'',total:+k.total||0,items:(k.items||[]).slice(0,20),created:k.created,...(k.url?{url:k.url}:{}),syncedAt:new Date().toISOString(),...(k.coupon!==undefined?{coupon:k.coupon||null}:{})};
     if(ex.exists()){b.set(ref,base,{merge:true})}
     else{let rep=null,recent=null;if(k.p){try{const cs=await getDoc(doc(db,'customers',k.p));if(cs.exists()){const cd=cs.data();if(reps.includes(cd.rep))rep=cd.rep;if(cd.lc&&cd.lc>=addDays(-7))recent={lc:cd.lc,st:cd.st||'',ln:cd.ln||''};b.set(cs.ref,{cartAt:ymd()},{merge:true});n++}}catch(e){}}
       if(!rep)rep=reps.slice().sort((a,b2)=>load[a]-load[b2])[0];load[rep]++;
@@ -1230,7 +1238,7 @@ function satDialog(f,fromChat){
         b.set(sref,{p:f.p,n:f.n,c:f.c||'',rep:em,repName:myName(),at:serverTimestamp(),when:now_,day:ymd(),st:'sold',order:nOrd,verified:false,next:'',note:'طلب تاني أثناء متابعة الرضا — '+note.slice(0,200),value:0,tpl:'رضا',hasProof:true,fromSat:f.id});
         b.set(doc(db,'proofs',sref.id),{rep:em,proof:shot});
         b.set(doc(db,'followups','r'+nOrd),{p:f.p,n:f.n,c:f.c||'',rep:em,via:'sat',soldBy:em,order:nOrd,value:0,orderAt:ymd(),due:addDays(30),type:'sat',status:'wait',tries:0,src:'rep'})}
-      b.update(doc(db,'followups',f.id),upd);await b.commit();markLogged(f.p);bumpStats('sat',false);if(nOrd)bumpStats(null,true);Object.assign(f,upd);$('dlg').close();toast(nOrd?'اتسجل ✓ والطلب الجديد هيتحسب بيعة بعد التأكيد':complaint?'اتسجل — واتفتحت شكوى للإدارة':'اتسجل ✓');if(tab==='today')refreshHub();else drawSat()}
+      b.update(doc(db,'followups',f.id),upd);await b.commit();markLogged(f.p);if(ans==='yes'&&r<=3)sallaApi('lowRating',{rating:r,name:f.n||'',ref:f.order||'',note:note.slice(0,120)}).catch(()=>{});bumpStats('sat',false);if(nOrd)bumpStats(null,true);Object.assign(f,upd);$('dlg').close();toast(nOrd?'اتسجل ✓ والطلب الجديد هيتحسب بيعة بعد التأكيد':complaint?'اتسجل — واتفتحت شكوى للإدارة':'اتسجل ✓');if(tab==='today')refreshHub();else drawSat()}
     catch(e){$('sSave').disabled=false;$('sMsg').textContent='ما اتحفظش: '+(e.code||e.message)}};
   $('dlg').showModal();
 }
