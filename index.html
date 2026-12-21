@@ -180,7 +180,7 @@ onAuthStateChanged(auth,async u=>{
   if(!role)return denied();
   $('who').textContent=`${myName()} · ${role==='admin'?'مدير':role==='viewer'?'متابعة':'مبيعات'}`;
   if(platformAs&&role==='admin'){buildNav();return applyPlatformAs()}
-  startPace();startPend();startAlerts();showNotice();buildNav();if(role==='admin'){setTimeout(()=>autoSync(),8000);setInterval(()=>autoSync(),15*6e4);setTimeout(()=>autoReports(),20000);setInterval(()=>autoReports(),5*6e4)}go(role==='admin'?'admin':role==='viewer'?'watch':'today');
+  startPace();startPend();startAlerts();showNotice();buildNav();if(role==='admin'){setTimeout(()=>autoSync(),8000);setInterval(()=>autoSync(),15*6e4);setTimeout(()=>autoReports(),20000);setInterval(()=>autoReports(),5*6e4);setTimeout(()=>autoLib(),60000);setInterval(()=>autoLib(),30*6e4)}go(role==='admin'?'admin':role==='viewer'?'watch':'today');
 });
 function denied(){$('nav').classList.add('hide');$('app').innerHTML=`<div class="card center"><p>الإيميل ${esc(me.email)} مش مضاف في الفريق.</p><p class="sub">اطلب من الإدارة تضيفك، وبعدين ادخل تاني.</p></div>`}
 function bootstrap(){
@@ -774,15 +774,34 @@ async function viewReport(admin,pre){
 }
 /* export new library items to Drive: one JSON download (files as data URLs) that the scheduled task stages and uploads */
 const libPick=c=>c.st==='sat'&&!c.libHide&&(c.star||c.hasAudio||(c.rating||0)>=4||c.inLib);
-window.__libExport=async(max=25)=>{if(role!=='admin')throw new Error('admin only');
+async function libItems(max=25){
   const L=(await getDocs(query(collection(db,'contacts'),where('st','==','sat')))).docs.map(d=>({id:d.id,...d.data()})).filter(c=>libPick(c)&&!c.driveAt).slice(0,max);
   const items=[];for(const c of L){const files=[];try{const x=await getDoc(doc(db,'proofs',c.id));const pf=x.exists()?String(x.data().proof||''):'';if(pf.startsWith('data:image/'))files.push({kind:'screenshot',ext:'jpg',data:pf})}catch(e){}
     if(c.hasAudio){try{const x=await getDoc(doc(db,'proofs',c.id+'_a'));const au=x.exists()?String(x.data().proof||''):'';if(au)files.push({kind:'voice',ext:((au.match(/^data:[^/]+\/([a-z0-9]+)/)||[])[1]||'ogg').replace('mpeg','mp3'),data:au})}catch(e){}}
     const day=c.at?.toDate?c.at.toDate().toISOString().slice(0,10):(c.day||'');
     items.push({id:c.id,name:(c.n||'').trim(),city:c.c||'',rating:c.rating||0,star:!!(c.star||c.inLib),rep:c.repName||'',day,order:c.satOrder||'',note:c.note||'',files})}
+  return items}
+window.__libExport=async(max=25)=>{if(role!=='admin')throw new Error('admin only');
+  const items=await libItems(max);
   if(!items.length)return {count:0};
   const name='ajdad-lib-'+Date.now()+'.json',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({items})],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();
   return {count:items.length,file:name,ids:items.map(i=>i.id)}};
+/* مكتبة الآراء على الدرايف من غير مهمة Claude: أي مدير فاتح التطبيق بيبعت الآراء الجديدة لمنصة Mahal Comp مرة في اليوم، والسيرفر بيرفعها في فولدر المكتبة.
+   قفل 12 دقيقة في config/sync عشان مديرين مايرفعوش مع بعض، والسيرفر نفسه مابيرفعش الرأي مرتين. */
+let libBusy=false;
+async function autoLib(force){
+  if(role!=='admin'||realRole||libBusy)return null;const key='mc_lib_'+ymd();if(!force&&localStorage.getItem(key))return null;
+  libBusy=true;const sref=doc(db,'config','sync');let done=0,voice=0,err='';
+  try{const s=(await getDoc(sref)).data()||{};if(!force&&Date.now()-(Date.parse(s.libLock||'')||0)<12*6e4)return null;
+    await setDoc(sref,{libLock:new Date().toISOString()},{merge:true});
+    const items=await libItems(25);
+    for(const it of items){try{const r=await sallaApi('libUpload',{item:it});if(r&&r.link){await window.__libMarkExported({[it.id]:r.link});done++;if(it.files.some(f=>f.kind==='voice'))voice++}}catch(e){err=String(e.message||e).slice(0,200);break}}
+    await setDoc(sref,{libLock:'',lastLib:{at:new Date().toISOString(),by:me.email.toLowerCase(),found:items.length,done,voice,err}},{merge:true});
+    if(!err&&items.length<25)localStorage.setItem(key,'1');
+    return {found:items.length,done,voice,err}}
+  catch(e){try{await setDoc(sref,{libLock:''},{merge:true})}catch(_){}if(force)throw e;return null}
+  finally{libBusy=false}}
+window.__autoLib=autoLib;
 window.__libMarkExported=async(map)=>{if(role!=='admin')throw new Error('admin only');const b=writeBatch(db);Object.entries(map||{}).forEach(([id,link])=>b.update(doc(db,'contacts',id),{driveAt:new Date().toISOString(),driveLink:String(link||'')}));await b.commit();return Object.keys(map||{}).length};
 /* reviews library: the good words customers said (text, screenshot, voice) — for marketing */
 let libF='all';
